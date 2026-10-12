@@ -62,9 +62,9 @@ Every namespace gets three policies layered together (NetworkPolicies are additi
 
 1. **`default-deny-all`** — empty pod selector, both `Ingress`/`Egress` policy types, no rules. Everything else is an *additional* allow on top of this.
 2. **`allow-dns-egress`** — every pod needs to resolve DNS; egress to `kube-system` on `53/UDP`+`53/TCP`.
-3. **`allow-same-namespace`** — ingress+egress between pods in the same namespace. Applied to *every* namespace by default, not judged case-by-case per pod — found live on the very first namespace tackled (`minio`) that even a namespace that looks single-pod can have a same-namespace helper (MinIO's own post-install "make bucket" Job talking to the MinIO Service) that's easy to miss ahead of time. Without this rule, that kind of gap doesn't fail loudly; it just hangs.
+3. **`allow-same-namespace`** — ingress+egress between pods in the same namespace. Applied to *every* namespace by default, not judged case-by-case per pod — found live on the very first namespace tackled (the since-retired `minio`) that even a namespace that looks single-pod can have a same-namespace helper (MinIO's own post-install "make bucket" Job talking to the MinIO Service) that's easy to miss ahead of time. Without this rule, that kind of gap doesn't fail loudly; it just hangs.
 
-Specific cross-namespace traffic gets its own additional policy, e.g. `velero`'s egress to `minio:9000` matched by an ingress rule on the `minio` side, or `ingress-nginx`'s ingress from anywhere on `80`/`443` since it's the cluster's actual entry point, not just another backend.
+Specific cross-namespace traffic gets its own additional policy, e.g. `velero`'s egress to `garage:3900` matched by an ingress rule on the `garage` side, or `ingress-nginx`'s ingress from anywhere on `80`/`443` since it's the cluster's actual entry point, not just another backend.
 
 ## Two rules worth knowing about
 
@@ -76,8 +76,8 @@ Specific cross-namespace traffic gets its own additional policy, e.g. `velero`'s
 | Namespace | Level | Why |
 |---|---|---|
 | `metallb-system`, `csi-driver-nfs`, `monitoring` | `privileged` | Each runs a DaemonSet doing real host-level things — `hostNetwork`/`hostPID` (MetalLB's speaker, node-exporter) or real `mount(2)` syscalls and `hostPath` log mounts (csi-driver-nfs's node-plugin, Alloy). `baseline` already forbids all of these outright; there's no tightening available while these components exist. |
-| `argocd`, `cert-manager`, `ingress-nginx`, `keycloak`, `sso-demo` | `restricted` | Every chart involved already ships a `restricted`-compliant `securityContext` by default, or came within one or two explicit fields of it. |
-| `minio`, `velero` | `baseline` | The main workload in both passes `restricted` cleanly with an explicit `containerSecurityContext` — but a one-shot Helm hook Job in each (MinIO's `makeBucketJob`/`makeUserJob`, Velero's pre-upgrade `velero-upgrade-crds`) either doesn't expose enough of a `securityContext` value to satisfy `restricted`, or hits a kubelet-level check requiring an explicit `runAsUser` the hook's own chart values don't support setting. PSA applies namespace-wide, so the whole namespace stays at `baseline` rather than patching around a values schema gap for a Job that only runs once per install/upgrade. |
+| `argocd`, `cert-manager`, `garage`, `ingress-nginx`, `keycloak`, `sso-demo` | `restricted` | Every chart involved already ships a `restricted`-compliant `securityContext` by default, or came within one or two explicit fields of it. |
+| `velero` | `privileged` | Originally `baseline` (alongside the since-retired `minio` namespace), since a one-shot Helm hook Job in each didn't expose enough of a `securityContext` to reach `restricted`. Now `privileged`: File System Backup's `node-agent` DaemonSet needs real host-level access to every pod's volume path (see [Backup and Restore](./backup-and-restore.md)). |
 
 Getting a workload to `restricted` in this repo means: `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `runAsNonRoot: true`, a `runAsUser`, and a `seccompProfile.type: RuntimeDefault` — either via the chart's own `securityContext`/`containerSecurityContext` values, or (for this repo's own hand-rolled resources, like Postgres and `whoami`) set directly.
 
@@ -104,4 +104,4 @@ kubectl get networkpolicy -A
 kubectl get ns -o custom-columns=NAME:.metadata.name,ENFORCE:.metadata.labels."pod-security\.kubernetes\.io/enforce"
 ```
 
-Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit `ENFORCE` value — no namespace should show `<none>`. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against MinIO, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.
+Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit `ENFORCE` value — no namespace should show `<none>`. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against the S3 backend, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.

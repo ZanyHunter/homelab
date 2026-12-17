@@ -1,0 +1,101 @@
+# Source of truth for "what do we run and where is it pinned". scripts/inventory.py
+# reads this to print current vs. latest for every service, and fails loudly on
+# any image/chart pinned in the repo that is NOT listed here (add it, don't skip it).
+#
+# pin:
+#   image: <registry/repo prefix>   scans apps/**/*.yaml and tofu/**/*.tf for "image: <prefix>:<tag>"
+#   hcl: <key>                       a `key = "value"` line in tofu/live/prod/env.hcl (chart_versions.* included)
+#   mise: <tool>                     a pin in mise.toml
+#   live: talos|kubernetes           read from `kubectl get nodes`
+# upstream:
+#   github: owner/repo               latest non-prerelease GitHub release (fallback: newest tag)
+#   helm: {repo, chart}              newest stable chart in the repo's index.yaml
+#   none: reason                     no automated source; research by hand
+# track:
+#   gitops    merged to main -> ArgoCD syncs it (apps/)
+#   tofu      user runs `terragrunt apply` on prod (env.hcl / tofu/modules)
+#   platform  user runs talosctl against the nodes
+# floating: true  -> the repo pins a moving tag (latest/release); the running version
+#                    must be read from the pod's imageID, not from git.
+# strip: regex removed from the upstream tag before comparing (e.g. "^release-").
+# note: gotchas that bit us or are known; keep this the durable memory of the skill.
+
+components:
+  # ---- GitOps apps (track: gitops) -------------------------------------------------
+  - {id: actual,            track: gitops, pin: {image: actualbudget/actual-server}, upstream: {github: actualbudget/actual}}
+  - {id: gluetun,           track: gitops, pin: {image: ghcr.io/qdm12/gluetun}, upstream: {github: qdm12/gluetun}}
+  - id: oauth2-proxy-image
+    track: gitops
+    pin: {image: quay.io/oauth2-proxy/oauth2-proxy}
+    upstream: {github: oauth2-proxy/oauth2-proxy}
+    note: 9 raw manifests under apps/*/base; the Helm chart (sso-demo) is a separate component and must land on the same app version.
+  - {id: qbittorrent,       track: gitops, floating: true, pin: {image: ghcr.io/hotio/qbittorrent}, upstream: {github: qbittorrent/qBittorrent}, strip: "^release-"}
+  - {id: sonarr,            track: gitops, floating: true, pin: {image: ghcr.io/hotio/sonarr}, upstream: {github: Sonarr/Sonarr}}
+  - {id: radarr,            track: gitops, floating: true, pin: {image: ghcr.io/hotio/radarr}, upstream: {github: Radarr/Radarr}}
+  - {id: prowlarr,          track: gitops, floating: true, pin: {image: ghcr.io/hotio/prowlarr}, upstream: {github: Prowlarr/Prowlarr}}
+  - {id: bazarr,            track: gitops, floating: true, pin: {image: lscr.io/linuxserver/bazarr}, upstream: {github: morpheus65535/bazarr}}
+  - {id: byparr,            track: gitops, floating: true, pin: {image: ghcr.io/thephaseless/byparr}, upstream: {github: ThePhaseless/Byparr}}
+  - {id: tdarr,             track: gitops, floating: true, pin: {image: ghcr.io/haveagitgat/tdarr}, upstream: {github: HaveAGitGat/Tdarr}}
+  - {id: seerr,             track: gitops, floating: true, pin: {image: ghcr.io/seerr-team/seerr}, upstream: {github: seerr-team/seerr}}
+  - {id: jellyfin,          track: gitops, pin: {image: jellyfin/jellyfin}, upstream: {github: jellyfin/jellyfin}}
+  - {id: pinchflat,         track: gitops, pin: {image: ghcr.io/kieraneglin/pinchflat}, upstream: {github: kieraneglin/pinchflat}, note: "GHCR tag list lags GitHub Releases; verify the tag exists before pinning."}
+  - {id: changedetection,   track: gitops, pin: {image: ghcr.io/dgtlmoon/changedetection.io}, upstream: {github: dgtlmoon/changedetection.io}}
+  - {id: homepage,          track: gitops, pin: {image: ghcr.io/gethomepage/homepage}, upstream: {github: gethomepage/homepage}}
+  - {id: immich-server,     track: gitops, pin: {image: ghcr.io/immich-app/immich-server}, upstream: {github: immich-app/immich}, note: "immich-machine-learning must move in lockstep; apps/immich/base/immich.yaml is a static helm render."}
+  - {id: immich-ml,         track: gitops, pin: {image: ghcr.io/immich-app/immich-machine-learning}, upstream: {github: immich-app/immich}}
+  - {id: vchord-postgres,   track: gitops, pin: {image: ghcr.io/tensorchord/vchord-postgres}, upstream: {github: tensorchord/VectorChord}, note: "tag is pg<major>-v<vchord>; never change the pg major."}
+  - {id: valkey-immich,     track: gitops, pin: {image: docker.io/valkey/valkey}, upstream: {github: valkey-io/valkey}, note: "pinned by sha256 digest as well as tag; refresh both."}
+  - {id: valkey-paperless,  track: gitops, pin: {image: valkey/valkey}, upstream: {github: valkey-io/valkey}, floating: true, note: "floating major tag (8-alpine); do not cross majors without reading the Valkey notes."}
+  - {id: homebox,           track: gitops, pin: {image: ghcr.io/sysadminsmedia/homebox}, upstream: {github: sysadminsmedia/homebox}, note: "keep the -rootless suffix."}
+  - {id: lubelogger,        track: gitops, pin: {image: ghcr.io/hargata/lubelogger}, upstream: {github: hargata/lubelog}}
+  - {id: synapse,           track: gitops, pin: {image: matrixdotorg/synapse}, upstream: {github: element-hq/synapse}}
+  - {id: element-web,       track: gitops, pin: {image: vectorim/element-web}, upstream: {github: element-hq/element-web}}
+  - {id: mas,               track: gitops, pin: {image: ghcr.io/element-hq/matrix-authentication-service}, upstream: {github: element-hq/matrix-authentication-service}}
+  - {id: lk-jwt-service,    track: gitops, pin: {image: ghcr.io/element-hq/lk-jwt-service}, upstream: {github: element-hq/lk-jwt-service}}
+  - {id: livekit,           track: gitops, pin: {image: livekit/livekit-server}, upstream: {github: livekit/livekit}}
+  - {id: nginx-unprivileged, track: gitops, pin: {image: nginxinc/nginx-unprivileged}, upstream: {none: "floating major.minor-alpine tag; pick the current stable line by hand"}}
+  - {id: mealie,            track: gitops, pin: {image: ghcr.io/mealie-recipes/mealie}, upstream: {github: mealie-recipes/mealie}}
+  - {id: paperless-ngx,     track: gitops, pin: {image: ghcr.io/paperless-ngx/paperless-ngx}, upstream: {github: paperless-ngx/paperless-ngx}}
+  - {id: vaultwarden,       track: gitops, pin: {image: vaultwarden/server}, upstream: {github: dani-garcia/vaultwarden}}
+  - {id: vikunja,           track: gitops, pin: {image: vikunja/vikunja}, upstream: {github: go-vikunja/vikunja}}
+  - {id: kiwix-serve,       track: gitops, pin: {image: ghcr.io/kiwix/kiwix-serve}, upstream: {github: kiwix/kiwix-tools}}
+  - {id: kiwix-tools,       track: gitops, pin: {image: ghcr.io/kiwix/kiwix-tools}, upstream: {github: kiwix/kiwix-tools}}
+  - {id: curl,              track: gitops, pin: {image: curlimages/curl}, upstream: {github: curl/curl}, strip: "^curl-", note: "upstream tags look like curl-8_24_0; image tags are 8.24.0."}
+  - {id: postgres-16,       track: gitops, floating: true, pin: {image: postgres}, upstream: {none: "stay on the 16 major; floating minor, picked up by a pod restart"}, note: "Major bumps need dump/restore and are OUT OF SCOPE for a routine update."}
+
+  # ---- Tofu-managed (track: tofu; the user applies these on prod) ------------------
+  - {id: argo-cd,           track: tofu, pin: {hcl: argocd}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argo-cd}}, note: "control plane of GitOps; HIGH risk, step through majors per upstream upgrade docs."}
+  - {id: argocd-apps,       track: tofu, pin: {hcl: argocd_apps}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argocd-apps}}}
+  - {id: metallb,           track: tofu, pin: {hcl: metallb}, upstream: {helm: {repo: "https://metallb.github.io/metallb", chart: metallb}}}
+  - {id: ingress-nginx,     track: tofu, pin: {hcl: ingress_nginx}, upstream: {helm: {repo: "https://kubernetes.github.io/ingress-nginx", chart: ingress-nginx}}, note: "Upstream project retired March 2026; the last release is the last release."}
+  - {id: cert-manager,      track: tofu, pin: {hcl: cert_manager}, upstream: {helm: {repo: "https://charts.jetstack.io", chart: cert-manager}}}
+  - {id: csi-driver-nfs,    track: tofu, pin: {hcl: csi_driver_nfs}, upstream: {helm: {repo: "https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts", chart: csi-driver-nfs}}}
+  - {id: ceph-csi-rbd,      track: tofu, pin: {hcl: ceph_csi_rbd}, upstream: {helm: {repo: "https://ceph.github.io/csi-charts", chart: ceph-csi-rbd}}}
+  - {id: external-secrets,  track: tofu, pin: {hcl: external_secrets}, upstream: {helm: {repo: "https://charts.external-secrets.io", chart: external-secrets}}, note: "CRDs are applied outside Helm (null_resource.external_secrets_crds); never flip installCRDs on a live release."}
+  - {id: minio,             track: tofu, pin: {hcl: minio}, upstream: {none: "MinIO is being retired (#108); chart is frozen, images are unpullable. Do not bump."}}
+  - {id: velero,            track: tofu, pin: {hcl: velero}, upstream: {helm: {repo: "https://vmware-tanzu.github.io/helm-charts/", chart: velero}}, note: "mise.toml velero CLI must equal the chart's appVersion."}
+  - {id: velero-plugin-aws, track: tofu, pin: {hcl: velero_plugin_for_aws_version}, upstream: {github: vmware-tanzu/velero-plugin-for-aws}}
+  - {id: velero-cli,        track: tofu, pin: {mise: velero}, upstream: {none: "follows the chart appVersion, not upstream latest"}}
+  - {id: garage,            track: tofu, pin: {image: dxflrs/garage}, upstream: {none: "latest STABLE 2.x only; GitHub 'latest' may be a 3.x beta"}}
+  - {id: keycloak,          track: tofu, pin: {hcl: keycloak}, upstream: {helm: {repo: "https://codecentric.github.io/helm-charts", chart: keycloakx}}}
+  - {id: oauth2-proxy-chart, track: tofu, pin: {hcl: oauth2_proxy}, upstream: {helm: {repo: "https://oauth2-proxy.github.io/manifests", chart: oauth2-proxy}}}
+  - {id: whoami,            track: tofu, pin: {hcl: whoami_version}, upstream: {github: traefik/whoami}}
+  - {id: kube-prometheus-stack, track: tofu, pin: {hcl: kube_prometheus_stack}, upstream: {helm: {repo: "https://prometheus-community.github.io/helm-charts", chart: kube-prometheus-stack}}, note: "CRDs are not upgraded by helm upgrade; read the chart's 'Upgrading Chart' section for every major crossed."}
+  - {id: loki,              track: tofu, pin: {hcl: loki}, upstream: {helm: {repo: "https://grafana.github.io/helm-charts", chart: loki}}}
+  - {id: alloy,             track: tofu, pin: {hcl: alloy}, upstream: {helm: {repo: "https://grafana.github.io/helm-charts", chart: alloy}}}
+  - {id: cloudflared,       track: tofu, pin: {hcl: cloudflared_version}, upstream: {github: cloudflare/cloudflared}}
+  - {id: ksops,             track: tofu, pin: {hcl: ksops_version}, upstream: {github: viaduct-ai/kustomize-sops}, note: "ships inside Argo CD's repo-server; must be compatible with the Argo CD version's bundled kustomize."}
+  - {id: postgres-keycloak, track: tofu, pin: {hcl: postgres_version}, upstream: {none: "major version only (16); minor floats"}}
+
+  # ---- Node platform (track: platform) ---------------------------------------------
+  - {id: talos,             track: platform, pin: {live: talos}, upstream: {github: siderolabs/talos}, note: "One minor at a time; the env.hcl value is NOT what the nodes run - check live."}
+  - {id: kubernetes,        track: platform, pin: {live: kubernetes}, upstream: {github: kubernetes/kubernetes}, note: "One minor at a time via talosctl upgrade-k8s."}
+
+  # ---- Operator toolchain (not cluster services; bump when asked) --------------------
+  - {id: tool-opentofu,     track: toolchain, pin: {mise: opentofu}, upstream: {github: opentofu/opentofu}}
+  - {id: tool-terragrunt,   track: toolchain, pin: {mise: terragrunt}, upstream: {github: gruntwork-io/terragrunt}}
+  - {id: tool-kubectl,      track: toolchain, pin: {mise: kubectl}, upstream: {none: "stay within +-1 minor of the cluster"}}
+  - {id: tool-sops,         track: toolchain, pin: {mise: sops}, upstream: {github: getsops/sops}}
+  - {id: tool-age,          track: toolchain, pin: {mise: age}, upstream: {github: FiloSottile/age}}
+  - {id: tool-gh,           track: toolchain, pin: {mise: gh}, upstream: {github: cli/cli}}
+  - {id: tool-mdbook,       track: toolchain, pin: {mise: mdbook}, upstream: {github: rust-lang/mdBook}}

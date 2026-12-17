@@ -29,7 +29,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: byparr
-          image: ghcr.io/thephaseless/byparr:latest
+          image: ghcr.io/thephaseless/byparr:3.1.1
           env:
             # Routes Byparr's own outbound (Cloudflare-challenge-solving)
             # requests through Gluetun's tunnel, same as Sonarr/Radarr/

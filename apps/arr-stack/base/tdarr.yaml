@@ -76,7 +76,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: tdarr
-          image: ghcr.io/haveagitgat/tdarr:latest
+          image: ghcr.io/haveagitgat/tdarr:3.13.00
           env:
             - name: PUID
               value: "1000"

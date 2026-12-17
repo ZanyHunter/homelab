@@ -6,10 +6,9 @@
 # the same s6-overlay root-start-then-drop-to-PUID/PGID model as every other
 # app in this namespace, so it needs the same baseline-PSA/no-runAsNonRoot
 # treatment as Sonarr/Radarr/Prowlarr/qBittorrent (see sonarr.yaml's
-# comment). No stable numbered tag found at onboarding time (LinuxServer.io's
-# own tag list is mostly development/beta channels for this image) -- :latest
-# for now, same floating-tag exception category as hotio's :release, re-pin
-# once a clean stable tag is confirmed.
+# comment). Pinned to the plain numeric tag (e.g. 1.6.3); LinuxServer.io's
+# own tag list also carries many hash-named development/beta tags, which
+# are not used.
 #
 # Shares arr-media-rw (the same PVC Sonarr/Radarr/qBittorrent already mount)
 # at /media -- no new PV/PVC needed, just another consumer of the existing
@@ -59,7 +58,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bazarr
-          image: lscr.io/linuxserver/bazarr:latest
+          image: lscr.io/linuxserver/bazarr:1.6.3
           env:
             - name: PUID
               value: "1000"

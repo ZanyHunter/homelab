@@ -35,13 +35,12 @@
 # /healthcheck is the lighter of the two (no DB queries) and was already
 # proven to work with no auth in the way.
 #
-# Image pinned to v2025.6.6 rather than the newer v2025.9.26 GitHub
-# release: found live that GHCR's own tag list stops at v2025.6.6 even
-# though a newer GitHub Release exists and `latest`'s digest differs from
-# v2025.6.6's — the versioned-tag publish step appears to have lagged
-# behind `latest` upstream. Worth re-checking on a future bump, alongside
-# the general "yt-dlp breaks periodically, needs ongoing updates" note from
-# #54's own scope.
+# Image pinned by digest, not by version tag: GHCR's tag list stops at
+# v2025.6.6 although later GitHub Releases exist (v2025.9.26 was never
+# published as a GHCR tag), so `latest` is the only build that carries them.
+# Re-check GHCR's real tag list, not just the release page, on a future
+# bump; "yt-dlp breaks periodically, needs ongoing updates" (#54) still
+# applies.
 #
 # backup.velero.io/backup-volumes covers only "config" (the SQLite DB), not
 # "downloads" — a deliberate, flagged decision, not an oversight (#54).
@@ -88,7 +87,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: pinchflat
-          image: ghcr.io/kieraneglin/pinchflat:v2025.6.6
+          image: ghcr.io/kieraneglin/pinchflat:latest@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202
           ports:
             - containerPort: 8945
           securityContext:

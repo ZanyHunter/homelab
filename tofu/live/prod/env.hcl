@@ -98,10 +98,7 @@ locals {
 
   gitops = {
     repo_url = "https://github.com/ZanyHunter/homelab.git"
-    # Prod stays on "main" — the promoted-to branch in the two-stage
-    # pipeline (#51). Dev tracks "development" instead (see dev's own
-    # env.hcl); a change only reaches prod once its development -> main
-    # promotion PR merges.
+    # Merging to main deploys to prod; there is no pre-prod branch.
     revision = "main"
   }
 

@@ -46,7 +46,7 @@ locals {
     ingress_nginx         = "4.11.2"
     cert_manager          = "1.15.1"
     argocd                = "7.3.7"
-    argocd_apps           = "2.0.5"
+    argocd_apps           = "2.0.10"
     csi_driver_nfs        = "4.13.4"
     ceph_csi_rbd          = "3.17.1"
     minio                 = "5.4.0"
@@ -56,7 +56,7 @@ locals {
     kube_prometheus_stack = "88.6.0"
     loki                  = "7.3.0"
     alloy                 = "1.12.1"
-    external_secrets      = "2.10.0"
+    external_secrets      = "2.15.0"
   }
 
   velero_plugin_for_aws_version = "1.14.5"

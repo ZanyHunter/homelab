@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e1a9d465.js";
+            window.path_to_searchindex_js = "../searchindex-fa5dbcf2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-922697e1.js"></script>
@@ -236,6 +236,8 @@ kubectl apply --server-side --force-conflicts -f /tmp/kps/kube-prometheus-stack/
 kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annotations.operator\.prometheus\.io/version}'
 </code></pre>
 <p><code>--force-conflicts</code> is needed because Helm and <code>kubectl</code> share field ownership of the CRDs. The printed version must equal the operator version the chart ships (<code>helm show chart</code> → <code>appVersion</code>).</p>
+<h3 id="lokis-open-source-chart-moved-to-grafana-community"><a class="header" href="#lokis-open-source-chart-moved-to-grafana-community">Loki’s open-source chart moved to <code>grafana-community</code></a></h3>
+<p>Since March 2026 the <code>grafana/loki</code> chart (versions 7.x) in <code>https://grafana.github.io/helm-charts</code> is maintained for Grafana Enterprise Logs only, and its default image tag stays at an old Loki version (7.7.0 still pins <code>grafana/loki:3.6.11</code> while its <code>appVersion</code> says 3.6.20). The open-source chart continues at <code>https://grafana-community.github.io/helm-charts</code> (forked from 6.55.0, so its major numbers are far ahead), which is where <code>helm_release.loki</code> pulls from. Its majors are frequent and each carries upgrade notes in the chart README, so read them before moving <code>chart_versions.loki</code> across a major.</p>
 <h2 id="verifying-its-actually-working"><a class="header" href="#verifying-its-actually-working">Verifying it’s actually working</a></h2>
 <pre><code class="language-bash">kubectl -n monitoring get pods
 </code></pre>

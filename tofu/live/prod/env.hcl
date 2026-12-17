@@ -54,7 +54,7 @@ locals {
     keycloak              = "7.3.0"
     oauth2_proxy          = "10.7.4"
     kube_prometheus_stack = "96.2.1"
-    loki                  = "7.3.0"
+    loki                  = "22.1.0"
     alloy                 = "1.12.1"
     external_secrets      = "2.15.0"
   }

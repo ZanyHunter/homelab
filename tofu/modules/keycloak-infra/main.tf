@@ -222,6 +222,9 @@ resource "helm_release" "keycloak" {
   values = [
     yamlencode({
       replicas = 1
+      image = {
+        tag = var.keycloak_version
+      }
       # The base Keycloak image ships with an empty CMD by design (bare
       # `kc.sh` just prints help) — the chart requires these explicitly, it
       # doesn't default them itself.
@@ -240,7 +243,7 @@ resource "helm_release" "keycloak" {
       database = {
         vendor            = "postgres"
         hostname          = kubernetes_service.keycloak_postgres.metadata[0].name
-        port              = "5432"
+        port              = 5432
         database          = "keycloak"
         username          = "keycloak"
         existingSecret    = kubernetes_secret.keycloak_db_credentials.metadata[0].name

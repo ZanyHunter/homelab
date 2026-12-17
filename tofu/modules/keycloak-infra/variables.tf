@@ -9,6 +9,11 @@ variable "chart_versions" {
   })
 }
 
+variable "keycloak_version" {
+  description = "Keycloak server image tag (quay.io/keycloak/keycloak), overriding the chart's own appVersion default. Keycloak never supports downgrading across minor versions (database schema changes), so raise it deliberately after a verified backup."
+  type        = string
+}
+
 variable "nfs_storage_class_name" {
   type        = string
   description = "Name of the NFS StorageClass (core-addons unit's output) Postgres's data volume is provisioned on."

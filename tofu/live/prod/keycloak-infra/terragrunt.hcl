@@ -60,6 +60,7 @@ generate "provider" {
 
 inputs = {
   postgres_version = include.env.locals.postgres_version
+  keycloak_version = include.env.locals.keycloak_version
   chart_versions = {
     keycloak = include.env.locals.chart_versions.keycloak
   }

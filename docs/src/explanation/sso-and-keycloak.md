@@ -8,7 +8,7 @@
 
 **Postgres**: a hand-rolled single-instance `StatefulSet` (not a chart — see the comment at the top of `tofu/modules/keycloak-infra/main.tf` for why), on the Ceph-backed `StorageClass` (real block storage, migrated off NFS — see [Ceph-Backed Storage](./ceph-backed-storage.md), #28) rather than the NFS-backed one everything else here uses, since Postgres's fsync/locking semantics are exactly the case that StorageClass exists for.
 
-**Keycloak**: the [codecentric/keycloakx](https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx) chart. Chosen over Bitnami's chart for the same pinned-version reason as MinIO (see `tofu/modules/backup/main.tf`). Reachable at:
+**Keycloak**: the [codecentric/keycloakx](https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx) chart. Chosen over Bitnami's chart for the same pinned-version reason as MinIO (see `tofu/modules/backup/main.tf`). The server image tag is pinned separately from the chart (`keycloak_version` in `env.hcl`), so a security release doesn't have to wait for a chart release. A Keycloak minor-version upgrade can change the database schema and cannot be rolled back, so take a Velero backup and a `pg_dump` of the `keycloak` database first. Reachable at:
 
 {{#tabs global="domain" }}
 {{#tab name="Production" }}

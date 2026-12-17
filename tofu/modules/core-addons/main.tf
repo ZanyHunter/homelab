@@ -251,6 +251,11 @@ resource "helm_release" "argocd" {
 
   values = [
     yamlencode({
+      global = {
+        # The NetworkPolicies below own the argocd namespace; the chart's own
+        # (default on since chart 10) would widen argocd-server's ingress.
+        networkPolicy = { create = false }
+      }
       # Ingress configuration
       server = {
         extraArgs = ["--insecure"]
@@ -279,6 +284,9 @@ resource "helm_release" "argocd" {
           # flipping this back to "true" + reapplying, same break-glass story
           # as every other Tofu-managed credential in this repo.
           "admin.enabled" = "false"
+          # The pre-3.0 default. Switching to annotation tracking is a separate
+          # step: apps must be synced once before a prune can find its targets.
+          "application.resourceTrackingMethod" = "label"
           # requestedScopes includes "groups" so RBAC below can match on
           # Keycloak group membership rather than a hardcoded per-person
           # identity — see keycloak-realm's keycloak_openid_client_scope.groups.
@@ -289,6 +297,11 @@ resource "helm_release" "argocd" {
             clientSecret    = "$oidc.keycloak.clientSecret"
             requestedScopes = ["openid", "profile", "email", "groups"]
           })
+        }
+        params = {
+          # Chart 9 dropped its own default; the upstream empty value would let
+          # the ApplicationSet controller delete generated Applications.
+          "applicationsetcontroller.policy" = "sync"
         }
         # Adds a key to argocd-secret without owning the whole object — keeps
         # the client secret out of the plaintext argocd-cm ConfigMap that

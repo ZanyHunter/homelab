@@ -68,7 +68,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: lubelogger
-          image: ghcr.io/hargata/lubelogger:v1.7.1
+          image: ghcr.io/hargata/lubelogger:v1.7.5
           ports:
             - containerPort: 8080
           securityContext:

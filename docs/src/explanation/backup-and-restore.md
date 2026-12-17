@@ -23,7 +23,7 @@ velero schedule get
 
 A healthy `Schedule` shows `STATUS: Enabled` and, after its first scheduled run, a `LASTBACKUP` timestamp. `velero backup describe <name>` shows per-resource detail; `velero backup logs <name>` shows the full log if something didn't back up as expected.
 
-The [`velero` CLI](https://velero.io/docs/main/basic-install/#install-the-cli) isn't installed as part of cluster bootstrap — download the release matching the server's `appVersion` (currently `v1.18.1`, from `tofu/modules/backup/main.tf`'s `chart_versions.velero` pin) from the [velero releases page](https://github.com/vmware-tanzu/velero/releases), and point `kubectl`/`velero` at a current kubeconfig (`terragrunt output -raw kube_config` from `tofu/live/dev/talos-cluster/`, per `CLAUDE.md`).
+The [`velero` CLI](https://velero.io/docs/main/basic-install/#install-the-cli) isn't installed as part of cluster bootstrap — download the release matching the server's image tag (currently `v1.18.5`, the `velero_version` value in `tofu/live/<env>/env.hcl`, applied as an `image.tag` override in `tofu/modules/backup/main.tf`) from the [velero releases page](https://github.com/vmware-tanzu/velero/releases), and point `kubectl`/`velero` at a current kubeconfig (`terragrunt output -raw kube_config` from `tofu/live/dev/talos-cluster/`, per `CLAUDE.md`).
 
 ## A real gotcha found live enabling File System Backup
 

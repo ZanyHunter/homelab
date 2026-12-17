@@ -330,7 +330,7 @@ resource "helm_release" "kube_prometheus_stack" {
 # the same nfs_storage-backed StorageClass as the rest of this repo ----------
 resource "helm_release" "loki" {
   name       = "loki"
-  repository = "https://grafana.github.io/helm-charts"
+  repository = "https://grafana-community.github.io/helm-charts"
   chart      = "loki"
   version    = var.chart_versions.loki
   namespace  = kubernetes_namespace.monitoring.metadata[0].name

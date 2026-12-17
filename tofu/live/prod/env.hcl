@@ -55,7 +55,7 @@ locals {
     oauth2_proxy          = "10.7.4"
     kube_prometheus_stack = "96.2.1"
     loki                  = "22.1.0"
-    alloy                 = "1.12.1"
+    alloy                 = "1.17.0"
     external_secrets      = "2.15.0"
   }
 

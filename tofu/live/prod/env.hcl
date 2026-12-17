@@ -52,7 +52,7 @@ locals {
     minio                 = "5.4.0"
     velero                = "12.2.5"
     keycloak              = "7.3.0"
-    oauth2_proxy          = "10.7.0"
+    oauth2_proxy          = "10.7.4"
     kube_prometheus_stack = "88.6.0"
     loki                  = "7.3.0"
     alloy                 = "1.12.1"

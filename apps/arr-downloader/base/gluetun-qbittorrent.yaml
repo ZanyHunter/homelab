@@ -79,7 +79,7 @@ spec:
           # container start until this container's startupProbe (below)
           # first succeeds.
           restartPolicy: Always
-          image: ghcr.io/qdm12/gluetun:v3.41.1
+          image: ghcr.io/qdm12/gluetun:v3.41.3
           securityContext:
             capabilities:
               add: ["NET_ADMIN"]
@@ -177,7 +177,7 @@ spec:
               memory: 128Mi
             limits:
               cpu: 500m
-              memory: 256Mi
+              memory: 512Mi
       containers:
         - name: qbittorrent
           # hotio's image over linuxserver.io's -- chosen expecting
@@ -190,12 +190,10 @@ spec:
           # Fine to let it start as root here specifically -- this is
           # already the one privileged-PSA namespace in this repo, so
           # nothing is lost that wasn't already permitted at the namespace
-          # level. hotio doesn't publish immutable per-version tags the way
-          # this repo otherwise prefers (only floating release/testing/
-          # nightly channels) -- :release is their documented stable
-          # channel, the closest available; re-pin if hotio ever adds
-          # versioned tags.
-          image: ghcr.io/hotio/qbittorrent:release
+          # level. Pinned to hotio's release-<version> tags; hotio re-pushes
+          # them when its base layers are rebuilt, so the app version is
+          # exact but the digest is not.
+          image: ghcr.io/hotio/qbittorrent:release-5.3.1
           env:
             - name: PUID
               value: "1000"

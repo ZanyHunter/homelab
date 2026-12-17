@@ -49,7 +49,7 @@ locals {
     cert_manager          = "1.21.3"
     argocd                = "10.20.12"
     argocd_apps           = "2.0.10"
-    csi_driver_nfs        = "4.13.4"
+    csi_driver_nfs        = "4.13.6"
     ceph_csi_rbd          = "3.17.1"
     minio                 = "5.4.0"
     velero                = "12.2.5"

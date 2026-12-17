@@ -48,7 +48,7 @@ locals {
     csi_driver_nfs        = "4.13.4"
     ceph_csi_rbd          = "3.17.1"
     minio                 = "5.4.0"
-    velero                = "12.1.0"
+    velero                = "12.2.5"
     keycloak              = "7.3.0"
     oauth2_proxy          = "10.7.0"
     kube_prometheus_stack = "88.6.0"
@@ -57,7 +57,8 @@ locals {
     external_secrets      = "2.10.0"
   }
 
-  velero_plugin_for_aws_version = "1.14.2"
+  velero_plugin_for_aws_version = "1.14.5"
+  velero_version                = "1.18.5"
   postgres_version              = "16"
   whoami_version                = "1.12.0"
 
@@ -71,7 +72,7 @@ locals {
   # Garage replaces MinIO as Velero's S3 backend (#108). Pinned by digest;
   # swap `image` for a mirror we control if Docker Hub ever pulls it too.
   garage = {
-    image     = "dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020"
+    image     = "dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
     bucket    = "velero"
     data_size = "50Gi"
     meta_size = "5Gi"

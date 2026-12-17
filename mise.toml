@@ -8,7 +8,7 @@
 #   mise install
 #
 # Bumping a version: edit the pin below, then `mise install` again. velero
-# specifically must stay in lockstep with chart_versions.velero in
+# specifically must stay in lockstep with velero_version in
 # tofu/live/<env>/env.hcl — see docs/src/explanation/backup-and-restore.md.
 
 [tools]
@@ -21,4 +21,4 @@ kubectl = "1.34.11"
 mdbook = "0.5.4"
 rust = "1.98.0"
 "cargo:mdbook-tabs" = "1.0.4"
-velero = "1.18.1"
+velero = "1.18.5"

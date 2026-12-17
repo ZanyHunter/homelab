@@ -217,7 +217,9 @@ resource "kubernetes_deployment_v1" "garage" {
               path = "/health"
               port = "admin"
             }
-            period_seconds = 10
+            period_seconds    = 10
+            timeout_seconds   = 5
+            failure_threshold = 6
           }
           liveness_probe {
             http_get {
@@ -226,6 +228,8 @@ resource "kubernetes_deployment_v1" "garage" {
             }
             initial_delay_seconds = 30
             period_seconds        = 20
+            timeout_seconds       = 5
+            failure_threshold     = 6
           }
 
           resources {

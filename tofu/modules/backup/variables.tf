@@ -10,6 +10,11 @@ variable "velero_plugin_for_aws_version" {
   type        = string
 }
 
+variable "velero_version" {
+  description = "Pinned velero/velero server image tag, overriding the Helm chart's own (older) default appVersion. Keep mise.toml's velero CLI pin identical. Plain numbers.periods only, no leading \"v\"."
+  type        = string
+}
+
 variable "backup" {
   description = "Velero/MinIO cluster backup tuning — schedule, retention, and MinIO's own storage size."
   type = object({

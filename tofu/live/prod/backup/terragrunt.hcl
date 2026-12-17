@@ -64,6 +64,7 @@ inputs = {
     velero = include.env.locals.chart_versions.velero
   }
   velero_plugin_for_aws_version = include.env.locals.velero_plugin_for_aws_version
+  velero_version                = include.env.locals.velero_version
   backup                        = include.env.locals.backup
   nfs_storage_class_name        = dependency.core_addons.outputs.nfs_storage_class_name
   ceph_storage_class_name       = dependency.core_addons.outputs.ceph_rbd_storage_class_name

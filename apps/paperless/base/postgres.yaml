@@ -47,7 +47,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: postgres
-          image: postgres:16-alpine
+          image: postgres:16.16-alpine3.24
           ports:
             - containerPort: 5432
           securityContext:

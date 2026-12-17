@@ -12,7 +12,7 @@ Assets in this directory: `components.yaml` (every component: pin location, upst
 ## Hard rules
 - NEVER run `terragrunt`/`tofu` against `tofu/live/prod` (deny rule) and NEVER merge a PR. Give the user exact commands and wait for pasted output.
 - Any mutating `kubectl`/`helm`/`talosctl` command needs the user's explicit go-ahead. Read-only inspection is fine. Prefer git -> ArgoCD.
-- No backup gate pass = no stateful bump. Never cross a Postgres major; Garage only stable 2.x; MinIO frozen.
+- No backup gate pass = no stateful bump (an app with a PVC or database). Stateless apps (no PVC, no DB: oauth2-proxy, homepage, element-web, ...) are exempt and ship first. Never cross a Postgres major; Garage only stable 2.x; MinIO frozen.
 - Soak: do not adopt a release younger than 72h unless it fixes a security issue (then say so); otherwise take the previous stable. Never alpha/beta/rc/nightly.
 - Pin exact versions (hotio publishes `release-<ver>`, linuxserver `<ver>`/`v<ver>-lsN`); replace `:latest`/`:release`. Do not add comments recording why a version moved (git/PR carry that).
 - Floating tags: the running version is the pod `imageID`, not git. Verify every target tag exists in the registry (`docker buildx imagetools inspect`, GHCR tag API, Helm index) before editing.
@@ -38,9 +38,9 @@ Per component the brief demands: current (repo path:line + live), latest stable 
 
 ## Phase 4 - Waves (one PR each; user merges; verify before the next)
 - **W0 backups** (Tofu, user applies) -> prove a fresh backup completes and a scratch-namespace restore works.
-- **W1 low-risk apps**: patch/minor, no migration, one commit per app family (`chore(apps): bump <app> to <ver>`).
+- **W1 low-risk apps**: patch/minor, no migration, one commit per app family (`chore(apps): bump <app> to <ver>`). Start with the stateless, security-relevant ones; they do not wait for W0.
 - **W2 stateful/migrating apps**: one family per PR (immich, paperless, matrix trio in dependency order, jellyfin...). Take a fresh targeted Velero backup first; note one-way migrations in the PR.
-- **W3 Tofu/Helm add-ons**: PR edits `tofu/live/prod/env.hcl` + `tofu/modules/*`; user applies per unit in dependency order (`core-addons` -> `backup` -> `observability` -> `keycloak-infra` -> `keycloak-realm`), each preceded by their `plan` pasted back; CRD-bearing charts (kube-prometheus-stack, ESO, cert-manager) have their CRD steps done first. Bump `mise.toml` velero CLI = chart appVersion in the same change.
+- **W3 Tofu/Helm add-ons**: PR edits `tofu/live/prod/env.hcl` + `tofu/modules/*`; user applies per unit in dependency order (`core-addons` -> `backup` -> `observability` -> `keycloak-infra` -> `keycloak-realm`), each preceded by their `plan` pasted back; CRD-bearing charts (kube-prometheus-stack, ESO, cert-manager) have their CRD steps done first. Bump `mise.toml` velero CLI = `velero_version` (env.hcl) in the same change.
 - **W4 Talos/Kubernetes**: runbook only (`talosctl` by the user): one minor at a time, workers then control planes one at a time, etcd snapshot first; reconcile `env.hcl` afterwards; Helm/Argo/cert-manager wave must precede K8s hops past the add-ons' supported range.
 Each wave: branch `chore/update-<date>-<wave>` off `main`; edit; `kubectl kustomize apps/<app>/overlays/prod` for every touched app (ksops-encrypted overlays that error with "external plugins disabled" are an environment limit - use the repo-server test-build pattern from docs); `tofu fmt -check`/`tofu validate` for Tofu; `mdbook build docs`; update docs that quote old versions (grep old strings in `docs/src`); commit (Conventional Commits); `gh pr create` with the wave table, release-note links, risk, backup proof, rollback, and the user's manual/apply steps. Then STOP and ask the user to merge.
 
@@ -60,3 +60,4 @@ Each wave: branch `chore/update-<date>-<wave>` off `main`; edit; `kubectl kustom
 - Same-day security releases waive the soak rule; same-day non-security ones do not.
 - `talos_version` in `env.hcl` does not upgrade nodes and must never be lowered (regenerates secrets); provider default installer/K8s versions drive what nodes get.
 - ingress-nginx is archived; bump to the final release and treat migration as a separate project.
+- Velero: the chart's default image trails patch releases, so `velero_version` (env.hcl) overrides `image.tag`; the mise CLI pin tracks `velero_version`, not the chart appVersion. Verify new image tags via the Docker Hub tags API when `docker buildx imagetools inspect` is rate-limited (429). PR #130 is the worked example of a Tofu wave PR (evidence, change table, operator steps, rollback, follow-ups).

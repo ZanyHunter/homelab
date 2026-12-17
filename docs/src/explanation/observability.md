@@ -69,6 +69,10 @@ kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annot
 
 `--force-conflicts` is needed because Helm and `kubectl` share field ownership of the CRDs. The printed version must equal the operator version the chart ships (`helm show chart` → `appVersion`).
 
+### Loki's open-source chart moved to `grafana-community`
+
+Since March 2026 the `grafana/loki` chart (versions 7.x) in `https://grafana.github.io/helm-charts` is maintained for Grafana Enterprise Logs only, and its default image tag stays at an old Loki version (7.7.0 still pins `grafana/loki:3.6.11` while its `appVersion` says 3.6.20). The open-source chart continues at `https://grafana-community.github.io/helm-charts` (forked from 6.55.0, so its major numbers are far ahead), which is where `helm_release.loki` pulls from. Its majors are frequent and each carries upgrade notes in the chart README, so read them before moving `chart_versions.loki` across a major.
+
 ## Verifying it's actually working
 
 ```bash

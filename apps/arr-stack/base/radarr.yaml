@@ -8,9 +8,9 @@
 # drop-to-PUID/PGID model linuxserver.io's images use (see the
 # securityContext comment below); kept anyway since switching to
 # linuxserver.io's image now would carry no benefit, having already worked
-# around the actual constraint at the namespace level. :release is hotio's
-# own documented stable channel (they don't publish immutable per-version
-# tags); re-pin if that ever changes.
+# around the actual constraint at the namespace level. Pinned to hotio's
+# release-<version> tags; hotio re-pushes them when its base layers are
+# rebuilt, so the app version is exact but the digest is not.
 #
 # No OIDC of its own -- gated by oauth2-proxy forward-auth instead
 # (radarr-oauth2-proxy.yaml), same template as every other app here.
@@ -85,7 +85,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: radarr
-          image: ghcr.io/hotio/radarr:release
+          image: ghcr.io/hotio/radarr:release-7.0.3.10918
           env:
             - name: PUID
               value: "1000"

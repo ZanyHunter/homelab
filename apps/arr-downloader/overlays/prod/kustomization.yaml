@@ -8,6 +8,14 @@ resources:
 generators:
   - ksops-generator.yaml
 
+# Switched off while the Mullvad subscription is lapsed; delete this block to
+# bring it back (see apps/arr-stack/overlays/prod).
+replicas:
+  - name: gluetun-qbittorrent
+    count: 0
+  - name: oauth2-proxy
+    count: 0
+
 replacements:
   - source:
       kind: ConfigMap

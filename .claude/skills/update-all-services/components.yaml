@@ -53,7 +53,7 @@ components:
   - {id: mas,               track: gitops, pin: {image: ghcr.io/element-hq/matrix-authentication-service}, upstream: {github: element-hq/matrix-authentication-service}}
   - {id: lk-jwt-service,    track: gitops, pin: {image: ghcr.io/element-hq/lk-jwt-service}, upstream: {github: element-hq/lk-jwt-service}}
   - {id: livekit,           track: gitops, pin: {image: livekit/livekit-server}, upstream: {github: livekit/livekit}}
-  - {id: nginx-unprivileged, track: gitops, pin: {image: nginxinc/nginx-unprivileged}, upstream: {none: "floating major.minor-alpine tag; pick the current stable line by hand"}}
+  - {id: nginx-unprivileged, track: gitops, pin: {image: ghcr.io/nginx/nginx-unprivileged}, upstream: {none: "moved from Docker Hub nginxinc/ to ghcr.io/nginx/; pick the current stable <major.minor.patch>-alpine tag by hand"}}
   - {id: mealie,            track: gitops, pin: {image: ghcr.io/mealie-recipes/mealie}, upstream: {github: mealie-recipes/mealie}}
   - {id: paperless-ngx,     track: gitops, pin: {image: ghcr.io/paperless-ngx/paperless-ngx}, upstream: {github: paperless-ngx/paperless-ngx}}
   - {id: vaultwarden,       track: gitops, pin: {image: vaultwarden/server}, upstream: {github: dani-garcia/vaultwarden}}
@@ -64,27 +64,28 @@ components:
   - {id: postgres-16,       track: gitops, floating: true, pin: {image: postgres}, upstream: {none: "stay on the 16 major; floating minor, picked up by a pod restart"}, note: "Major bumps need dump/restore and are OUT OF SCOPE for a routine update."}
 
   # ---- Tofu-managed (track: tofu; the user applies these on prod) ------------------
-  - {id: argo-cd,           track: tofu, pin: {hcl: argocd}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argo-cd}}, note: "control plane of GitOps; HIGH risk, step through majors per upstream upgrade docs."}
+  - {id: argo-cd,           track: tofu, pin: {hcl: argocd}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argo-cd}}, note: "control plane of GitOps; HIGH risk, do it last. ksops installs its own kustomize over Argo's, so Argo's bundled kustomize does not matter. Pin application.resourceTrackingMethod=label and applicationsetcontroller.policy=sync across the 2.x->3.x jump; chart 10 turns chart NetworkPolicies on. Rehearse on minikube (see Lessons)."}
   - {id: argocd-apps,       track: tofu, pin: {hcl: argocd_apps}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argocd-apps}}}
   - {id: metallb,           track: tofu, pin: {hcl: metallb}, upstream: {helm: {repo: "https://metallb.github.io/metallb", chart: metallb}}}
-  - {id: ingress-nginx,     track: tofu, pin: {hcl: ingress_nginx}, upstream: {helm: {repo: "https://kubernetes.github.io/ingress-nginx", chart: ingress-nginx}}, note: "Upstream project retired March 2026; the last release is the last release."}
+  - {id: ingress-nginx,     track: tofu, pin: {hcl: ingress_nginx}, upstream: {helm: {repo: "https://kubernetes.github.io/ingress-nginx", chart: ingress-nginx}}, note: "Upstream project retired March 2026; 4.15.1/1.15.1 is the last release (CVE-2026-116472 will never be fixed). Anything older is inside twelve published CVEs. Plan Gateway API as a separate project."}
   - {id: cert-manager,      track: tofu, pin: {hcl: cert_manager}, upstream: {helm: {repo: "https://charts.jetstack.io", chart: cert-manager}}}
   - {id: csi-driver-nfs,    track: tofu, pin: {hcl: csi_driver_nfs}, upstream: {helm: {repo: "https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts", chart: csi-driver-nfs}}}
-  - {id: ceph-csi-rbd,      track: tofu, pin: {hcl: ceph_csi_rbd}, upstream: {helm: {repo: "https://ceph.github.io/csi-charts", chart: ceph-csi-rbd}}}
+  - {id: ceph-csi-rbd,      track: tofu, pin: {hcl: ceph_csi_rbd}, upstream: {helm: {repo: "https://ceph.github.io/csi-charts", chart: ceph-csi-rbd}}, note: "Helm chart deprecated in 3.18 and removed in 3.19: 3.18.x is the last line this helm_release can follow. Check `ceph versions` on a pve node first (3.18 needs Pacific 16.2+)."}
   - {id: external-secrets,  track: tofu, pin: {hcl: external_secrets}, upstream: {helm: {repo: "https://charts.external-secrets.io", chart: external-secrets}}, note: "CRDs are applied outside Helm (null_resource.external_secrets_crds); never flip installCRDs on a live release."}
   - {id: minio,             track: tofu, pin: {hcl: minio}, upstream: {none: "MinIO is being retired (#108); chart is frozen, images are unpullable. Do not bump."}}
-  - {id: velero,            track: tofu, pin: {hcl: velero}, upstream: {helm: {repo: "https://vmware-tanzu.github.io/helm-charts/", chart: velero}}, note: "mise.toml velero CLI must equal the chart's appVersion."}
+  - {id: velero,            track: tofu, pin: {hcl: velero}, upstream: {helm: {repo: "https://vmware-tanzu.github.io/helm-charts/", chart: velero}}, note: "the chart's default image trails patch releases; env.hcl velero_version overrides image.tag and mise.toml velero must equal velero_version."}
   - {id: velero-plugin-aws, track: tofu, pin: {hcl: velero_plugin_for_aws_version}, upstream: {github: vmware-tanzu/velero-plugin-for-aws}}
-  - {id: velero-cli,        track: tofu, pin: {mise: velero}, upstream: {none: "follows the chart appVersion, not upstream latest"}}
+  - {id: velero-cli,        track: tofu, pin: {mise: velero}, upstream: {none: "must equal env.hcl velero_version, not the chart appVersion"}}
   - {id: garage,            track: tofu, pin: {image: dxflrs/garage}, upstream: {none: "latest STABLE 2.x only; GitHub 'latest' may be a 3.x beta"}}
-  - {id: keycloak,          track: tofu, pin: {hcl: keycloak}, upstream: {helm: {repo: "https://codecentric.github.io/helm-charts", chart: keycloakx}}}
+  - {id: keycloak,          track: tofu, pin: {hcl: keycloak}, upstream: {helm: {repo: "https://codecentric.github.io/helm-charts", chart: keycloakx}}, note: "chart 7.4.0 enforces a values schema (database.port must be an integer). The server image is pinned separately as env.hcl keycloak_version; DB schema migrations are one-way (Velero backup + pg_dump first). The keycloak Terraform provider pin and tofu/live/prod/keycloak-realm/.terraform.lock.hcl move together."}
+  - {id: keycloak-server,   track: tofu, pin: {hcl: keycloak_version}, upstream: {github: keycloak/keycloak}}
   - {id: oauth2-proxy-chart, track: tofu, pin: {hcl: oauth2_proxy}, upstream: {helm: {repo: "https://oauth2-proxy.github.io/manifests", chart: oauth2-proxy}}}
   - {id: whoami,            track: tofu, pin: {hcl: whoami_version}, upstream: {github: traefik/whoami}}
   - {id: kube-prometheus-stack, track: tofu, pin: {hcl: kube_prometheus_stack}, upstream: {helm: {repo: "https://prometheus-community.github.io/helm-charts", chart: kube-prometheus-stack}}, note: "CRDs are not upgraded by helm upgrade; read the chart's 'Upgrading Chart' section for every major crossed."}
-  - {id: loki,              track: tofu, pin: {hcl: loki}, upstream: {helm: {repo: "https://grafana.github.io/helm-charts", chart: loki}}}
+  - {id: loki,              track: tofu, pin: {hcl: loki}, upstream: {helm: {repo: "https://grafana-community.github.io/helm-charts", chart: loki}}, note: "grafana/loki 7.x (grafana.github.io) is the Enterprise chart since March 2026 and pins an old image; the OSS chart lives in grafana-community with its own, much higher, major numbers. Read the chart README upgrade notes on every major."}
   - {id: alloy,             track: tofu, pin: {hcl: alloy}, upstream: {helm: {repo: "https://grafana.github.io/helm-charts", chart: alloy}}}
-  - {id: cloudflared,       track: tofu, pin: {hcl: cloudflared_version}, upstream: {github: cloudflare/cloudflared}}
-  - {id: ksops,             track: tofu, pin: {hcl: ksops_version}, upstream: {github: viaduct-ai/kustomize-sops}, note: "ships inside Argo CD's repo-server; must be compatible with the Argo CD version's bundled kustomize."}
+  - {id: cloudflared,       track: tofu, pin: {hcl: cloudflared_version}, upstream: {github: cloudflare/cloudflared}, note: "GitHub release bodies contain only checksums; read RELEASE_NOTES in the repo."}
+  - {id: ksops,             track: tofu, pin: {hcl: ksops_version}, upstream: {github: viaduct-ai/kustomize-sops}, note: "init container installs ksops plus its own kustomize (v5.3.0 for ksops 4.5.1) over Argo CD's; Argo's bundled kustomize is irrelevant. Verify decrypt in the new repo-server after an Argo CD bump."}
   - {id: postgres-keycloak, track: tofu, pin: {hcl: postgres_version}, upstream: {none: "major version only (16); minor floats"}}
 
   # ---- Node platform (track: platform) ---------------------------------------------

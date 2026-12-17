@@ -5,6 +5,33 @@ resources:
   - ../../base
   - env-values.yaml
 
+# Switched off while the Mullvad subscription is lapsed (the stack is useless
+# without the VPN-routed downloader). Delete this block to bring it back; the
+# PVCs and configs are untouched.
+replicas:
+  - name: sonarr
+    count: 0
+  - name: radarr
+    count: 0
+  - name: prowlarr
+    count: 0
+  - name: bazarr
+    count: 0
+  - name: byparr
+    count: 0
+  - name: tdarr
+    count: 0
+  - name: sonarr-oauth2-proxy
+    count: 0
+  - name: radarr-oauth2-proxy
+    count: 0
+  - name: prowlarr-oauth2-proxy
+    count: 0
+  - name: bazarr-oauth2-proxy
+    count: 0
+  - name: tdarr-oauth2-proxy
+    count: 0
+
 replacements:
   - source:
       kind: ConfigMap

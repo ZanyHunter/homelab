@@ -158,6 +158,14 @@ resource "helm_release" "metallb" {
   chart      = "metallb"
   version    = var.chart_versions.metallb
   namespace  = kubernetes_namespace.metallb_system.metadata[0].name
+
+  values = [
+    yamlencode({
+      frrk8s = {
+        enabled = false
+      }
+    })
+  ]
 }
 
 resource "kubernetes_namespace" "ingress_nginx" {

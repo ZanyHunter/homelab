@@ -40,7 +40,7 @@ locals {
   }
 
   chart_versions = {
-    metallb               = "0.14.8"
+    metallb               = "0.16.2"
     ingress_nginx         = "4.11.2"
     cert_manager          = "1.15.1"
     argocd                = "7.3.7"

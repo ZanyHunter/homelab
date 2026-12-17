@@ -46,7 +46,7 @@ spec:
           # "Set Element Call intents when starting and answering DM calls"
           # PR), so the fix here is the version bump itself, not another
           # config workaround. See docs/src/explanation/matrix.md.
-          image: vectorim/element-web:v1.12.27
+          image: vectorim/element-web:v1.12.38
           env:
             - name: ELEMENT_WEB_PORT
               value: "8080"

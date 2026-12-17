@@ -59,7 +59,7 @@ Web research ahead of this work claimed Sonarr/Radarr's qBittorrent download-cli
 
 ## Images: hotio, and a real gotcha that changed `arr-stack`'s PSA level
 
-Sonarr, Radarr, Prowlarr, and qBittorrent all use `ghcr.io/hotio/*:release` rather than the more commonly-referenced `lscr.io/linuxserver/*` images, chosen expecting hotio to run as an arbitrary non-root uid directly rather than needing linuxserver.io's root-start-then-drop model. **Found live to be wrong**: hotio's images use the identical s6-overlay preinit as linuxserver.io's. Forcing `restricted` PSA's non-root-from-the-first-process onto them failed outright —
+Sonarr, Radarr, Prowlarr, and qBittorrent all use `ghcr.io/hotio/*` images rather than the more commonly-referenced `lscr.io/linuxserver/*` images, chosen expecting hotio to run as an arbitrary non-root uid directly rather than needing linuxserver.io's root-start-then-drop model. **Found live to be wrong**: hotio's images use the identical s6-overlay preinit as linuxserver.io's. Forcing `restricted` PSA's non-root-from-the-first-process onto them failed outright —
 
 ```
 /package/admin/s6-overlay/libexec/preinit: fatal: /run belongs to uid 0 instead of 1000, has insecure and/or unworkable permissions, and we're lacking the privileges to fix it.
@@ -69,7 +69,7 @@ Sonarr, Radarr, Prowlarr, and qBittorrent all use `ghcr.io/hotio/*:release` rath
 
 The real fix: `apps/arr-stack/base/namespace.yaml` moved from `restricted` to **`baseline`** PSA — the same can't-quite-reach-restricted tier `minio`/`velero` already use for their own Helm hook Jobs ([NetworkPolicies and Pod Security Admission](./network-policies.md)) — and all four containers (Sonarr, Radarr, Prowlarr, qBittorrent) had `runAsNonRoot`/`runAsUser`/`capabilities: drop: ["ALL"]` removed from their securityContext entirely, letting s6-overlay's preinit run as root and do its own chown/setup before dropping to `PUID`/`PGID` internally, exactly like a normal Docker deployment of these images would. `apps/arr-downloader/` needed no namespace change (already `privileged`, a superset of `baseline`) — just the same container-level fix on qBittorrent's own securityContext. `allowPrivilegeEscalation: false` stayed on all four; dropping privileges via `setuid()` doesn't need privilege escalation, only gaining them would.
 
-hotio doesn't publish immutable per-version tags the way this repo otherwise prefers (only floating `release`/`testing`/`nightly` channels) — `:release` is the closest available, their own documented stable channel.
+The manifests pin hotio's `release-<version>` tags (for example `release-4.0.20.3014`) rather than the floating `release` channel. hotio re-pushes those tags when it rebuilds base layers, so a tag fixes the app version but not the image digest. Bazarr, Byparr, Tdarr and Seerr are pinned to exact version tags too; Pinchflat is pinned by digest (see [Self-hosted apps](./self-hosted-apps.md)).
 
 ## qBittorrent's own login, on top of oauth2-proxy's
 

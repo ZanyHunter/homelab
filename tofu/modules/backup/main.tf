@@ -159,6 +159,11 @@ resource "helm_release" "velero" {
 
   values = [
     yamlencode({
+      # The chart's default appVersion trails the Velero patch releases that
+      # fix the stuck backup queue; mise.toml's velero CLI pin must match.
+      image = {
+        tag = "v${var.velero_version}"
+      }
       initContainers = [
         {
           name  = "velero-plugin-for-aws"

@@ -111,8 +111,12 @@ data "talos_machine_configuration" "this" {
   cluster_name     = var.cluster.name
   cluster_endpoint = "https://${var.cluster.endpoint}:6443"
   talos_version    = var.cluster.talos_version
-  machine_type     = each.value.role
-  machine_secrets  = talos_machine_secrets.this.machine_secrets
+  # The provider's own default is its embedded Kubernetes version, which is
+  # what the nodes were bootstrapped with; pinning it makes upgrade-k8s and
+  # Tofu agree.
+  kubernetes_version = var.cluster.kubernetes_version
+  machine_type       = each.value.role
+  machine_secrets    = talos_machine_secrets.this.machine_secrets
   config_patches = each.value.role == "controlplane" ? [
     templatefile("${path.module}/control-plane.yaml.tftpl", {
       hostname     = each.key

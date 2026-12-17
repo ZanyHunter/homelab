@@ -57,6 +57,18 @@ Loki's `chunksCache` (an optional memcached-based query-performance cache, enabl
 
 `allocatedMemory` turned out to be an independently tunable number, not an enabled/disabled-only toggle, and workers were later resized to 16GB (see `node_resources` in `env.hcl`) — so both `chunksCache` and `resultsCache` are enabled at `allocatedMemory: 512` (512MB) rather than left off, giving real query-caching benefit at a size this log volume actually needs.
 
+### Helm never upgrades the Prometheus Operator CRDs
+
+The chart ships its CRDs in a `crds/` directory, which Helm only installs on first install — a `helm_release` version bump leaves the `monitoring.coreos.com` CRDs at whatever version was current at install time, while the operator and Prometheus/Alertmanager resources move on. Before applying the `observability` unit with a new `kube_prometheus_stack` pin, apply the target chart's CRDs server-side (they are too large for client-side apply):
+
+```bash
+helm pull prometheus-community/kube-prometheus-stack --version <new-version> --untar --untardir /tmp/kps
+kubectl apply --server-side --force-conflicts -f /tmp/kps/kube-prometheus-stack/charts/crds/crds/
+kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annotations.operator\.prometheus\.io/version}'
+```
+
+`--force-conflicts` is needed because Helm and `kubectl` share field ownership of the CRDs. The printed version must equal the operator version the chart ships (`helm show chart` → `appVersion`).
+
 ## Verifying it's actually working
 
 ```bash

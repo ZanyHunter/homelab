@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-61fef32b.js";
+            window.path_to_searchindex_js = "searchindex-fb4d1c90.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-922697e1.js"></script>
@@ -680,7 +680,7 @@ done
 export W1=192.168.160.6 W2=192.168.160.7 W3=192.168.160.8      # k8s-node-00/01/02
 </code></pre>
 </li>
-<li><strong>Choose the installer image (decision).</strong> The nodes are vanilla Talos: no extensions are installed. The Tofu schematic (<code>3d045caf4505d55d9963b6b10a61e4b5a3250833d17085f4d0479e3d0221822d</code>) lists <code>nut-client</code> and <code>qemu-guest-agent</code>, which nothing here configures. Using it would install two idle services for the first time in the middle of an OS upgrade. Recommended: the <strong>vanilla factory schematic</strong> <code>376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba</code>, then remove the unused extensions from the Tofu schematic afterwards so the repo matches. Either way the installer must come from the Image Factory: <code>factory.talos.dev/nocloud-installer/&lt;schematic-id&gt;:&lt;version&gt;</code> for the hops through 1.13, and <code>factory.talos.dev/metal-installer/&lt;schematic-id&gt;:&lt;version&gt;</code> is the documented form for 1.14. Before every hop check the exact reference resolves (the factory builds on demand, the first request can take minutes): <code>docker buildx imagetools inspect factory.talos.dev/nocloud-installer/&lt;id&gt;:v1.11.6</code>; if <code>nocloud-installer</code> is not served for a version, use <code>metal-installer</code>. After the first hop <code>talosctl -n $CP1 get extensions</code> shows the schematic.</li>
+<li><strong>Choose the installer image (decision).</strong> The nodes are vanilla Talos: no extensions are installed. The Tofu schematic (<code>3d045caf4505d55d9963b6b10a61e4b5a3250833d17085f4d0479e3d0221822d</code>) lists <code>nut-client</code> and <code>qemu-guest-agent</code>, which nothing here configures. Using it would install two idle services for the first time in the middle of an OS upgrade. Recommended: the <strong>vanilla factory schematic</strong> <code>376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba</code>, then remove the unused extensions from the Tofu schematic afterwards so the repo matches. Either way the installer must come from the Image Factory, not <code>ghcr.io/siderolabs/installer</code> (not published from 1.14). Checked 2026-12-17: <code>factory.talos.dev/nocloud-installer/&lt;schematic-id&gt;:&lt;version&gt;</code> resolves for v1.10.9, v1.11.6, v1.12.12, v1.13.13 and v1.14.8 with both schematics (<code>metal-installer</code>, the form the 1.14 docs show, resolves too), so one form works for every hop. Re-check before each hop, because the factory builds on demand and the first request can take minutes: <code>docker buildx imagetools inspect factory.talos.dev/nocloud-installer/&lt;id&gt;:v1.11.6</code>. After the first hop <code>talosctl -n $CP1 get extensions</code> shows the schematic.</li>
 </ol>
 <h2 id="per-hop"><a class="header" href="#per-hop">Per hop</a></h2>
 <h3 id="1-pre-flight"><a class="header" href="#1-pre-flight">1. Pre-flight</a></h3>

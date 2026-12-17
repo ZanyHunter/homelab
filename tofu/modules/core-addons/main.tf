@@ -251,10 +251,6 @@ resource "helm_release" "argocd" {
 
   values = [
     yamlencode({
-      # Enable high-availability mode (sentinel redis, replicas, pdbs, anti-affinity)
-      ha = {
-        enabled = true
-      }
       # Ingress configuration
       server = {
         extraArgs = ["--insecure"]

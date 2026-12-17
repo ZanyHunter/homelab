@@ -66,7 +66,7 @@
 #     containers:
 #       main:
 #         image:
-#           tag: v3.3.5
+#           tag: v3.4.3
 #         env:
 #           DB_HOSTNAME: immich-postgres
 #           DB_USERNAME: immich
@@ -91,6 +91,12 @@
 #   existingConfiguration: immich-config
 # valkey:
 #   enabled: true
+#   controllers:
+#     main:
+#       containers:
+#         main:
+#           image:
+#             tag: 9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee
 # server:
 #   enabled: true
 #   controllers:
@@ -362,7 +368,7 @@ spec:
             value: immich-valkey
           - name: TRANSFORMERS_CACHE
             value: /cache
-          image: ghcr.io/immich-app/immich-machine-learning:v3.3.5
+          image: ghcr.io/immich-app/immich-machine-learning:v3.4.3
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
@@ -493,7 +499,7 @@ spec:
             value: http://immich-machine-learning:3003
           - name: REDIS_HOSTNAME
             value: immich-valkey
-          image: ghcr.io/immich-app/immich-server:v3.3.5
+          image: ghcr.io/immich-app/immich-server:v3.4.3
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
@@ -609,7 +615,7 @@ spec:
             value: http://immich-machine-learning:3003
           - name: REDIS_HOSTNAME
             value: immich-valkey
-          image: docker.io/valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+          image: docker.io/valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee
           imagePullPolicy: IfNotPresent
           livenessProbe:
             exec:

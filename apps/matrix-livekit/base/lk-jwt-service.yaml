@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: lk-jwt-service
-          image: ghcr.io/element-hq/lk-jwt-service:0.6.0
+          image: ghcr.io/element-hq/lk-jwt-service:0.10.1
           env:
             - name: LIVEKIT_URL
               value: "wss://__APP_HOSTNAME__"

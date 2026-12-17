@@ -27,6 +27,10 @@ variable "cluster" {
     gateway         = string
     talos_version   = string
     proxmox_cluster = string
+    # The Kubernetes version the nodes actually run. `talosctl upgrade-k8s`
+    # changes it on the live nodes; keep this equal to that, or the next
+    # machine-config apply pushes the old component images back.
+    kubernetes_version = string
   })
 }
 

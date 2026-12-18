@@ -9,6 +9,7 @@ All hostnames below use `dev`'s domain suffix (`dev.thepugh.family`) — see [DN
 | ArgoCD | `argocd.dev.thepugh.family` | Keycloak OIDC, `platform-admins` group | [SSO and Keycloak](../explanation/sso-and-keycloak.md) |
 | Keycloak | `keycloak.dev.thepugh.family` | Local admin account | Internal/VPN-only, permanently — never gets a public tunnel route |
 | Grafana | `grafana.dev.thepugh.family` | Keycloak OIDC, `platform-admins` group | [Observability](../explanation/observability.md) |
+| [tuppr](../explanation/tuppr.md) | none (no Ingress) | — | Talos/Kubernetes upgrade controller; `TalosUpgrade`/`KubernetesUpgrade` in `apps/tuppr/overlays/prod/upgrades.yaml` |
 | sso-demo (`whoami`) | `sso-demo.dev.thepugh.family` | oauth2-proxy forward-auth | Living reference deployment, not a throwaway — the template for changedetection.io below |
 
 ## Real apps

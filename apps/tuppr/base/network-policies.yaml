@@ -1,0 +1,165 @@
+# Default-deny + only the traffic this namespace actually needs, same
+# pattern as every other namespace in this repo (#31). Pods here are the
+# controller (app.kubernetes.io/name: tuppr) and the Jobs it creates
+# (app.kubernetes.io/name: talos-upgrade / kubernetes-upgrade).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: tuppr
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: tuppr
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+---
+# The controller watches Nodes/Jobs and its own CRs through the apiserver.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: tuppr
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.96.0.1/32
+      ports:
+        - port: 443
+          protocol: TCP
+---
+# The Talos API (apid) on every node's real IP, from the controller and from
+# every upgrade Job.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-talos-api-egress
+  namespace: tuppr
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: __NETWORK_CIDR__
+      ports:
+        - port: 50000
+          protocol: TCP
+---
+# `talosctl upgrade-k8s` also talks to the Kubernetes API on the control-plane
+# VIP and node addresses, not through the 10.96.0.1 Service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kubernetes-api-egress-jobs
+  namespace: tuppr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kubernetes-upgrade
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: __NETWORK_CIDR__
+      ports:
+        - port: 6443
+          protocol: TCP
+---
+# The apiserver calls the admission webhook from a control-plane node's real
+# IP, which a namespace/pod selector cannot express.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-webhook-ingress
+  namespace: tuppr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: __NETWORK_CIDR__
+      ports:
+        - port: 9443
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-ingress
+  namespace: tuppr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 8081
+          protocol: TCP
+---
+# Alertmanager silences held for the length of a run.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-alertmanager-egress
+  namespace: tuppr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9093
+          protocol: TCP
+---
+# Before each batch the controller checks that the registry serves the
+# target installer image (factory.talos.dev, ghcr.io).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-registry-egress
+  namespace: tuppr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 443
+          protocol: TCP

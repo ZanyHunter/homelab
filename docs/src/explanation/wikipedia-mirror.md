@@ -65,7 +65,7 @@ kubectl create job wikipedia-updater-manual-$(date +%Y%m%d%H%M%S) \
   -n wikipedia
 ```
 
-Watch it with `kubectl get pods -n wikipedia -l job-name=<the job name above> -w`; each `sync-*`/`reindex-*` init container's own logs are available via `kubectl logs -n wikipedia <pod> -c <container-name>` while it runs. Same command works on dev, just against dev's kubeconfig context — the Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.
+Watch it with `kubectl get pods -n wikipedia -l job-name=<the job name above> -w`; each `sync-*`/`reindex-*` init container's own logs are available via `kubectl logs -n wikipedia <pod> -c <container-name>` while it runs. The Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.
 
 ## Per-environment scope: prod gets everything, dev doesn't
 

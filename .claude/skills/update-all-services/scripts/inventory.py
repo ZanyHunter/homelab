@@ -56,6 +56,9 @@ def current_for(comp, refs, live):
         return (m.group(1) if m else None), ["mise.toml"]
     if "live" in pin:
         return live.get(pin["live"]), ["kubectl get nodes"]
+    if "file" in pin:
+        m = re.search(pin["re"], (ROOT / pin["file"]).read_text())
+        return (m.group(1) if m else None), [pin["file"]]
     return None, []
 
 

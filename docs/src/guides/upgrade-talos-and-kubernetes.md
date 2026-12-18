@@ -1,6 +1,6 @@
 # Upgrade Talos and Kubernetes
 
-The six nodes run **Talos v1.14.8** and **Kubernetes v1.36.8** (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the route for the next minors. It is run with `talosctl` and `kubectl`: nothing here is automated (see #156 for the tuppr proposal), and Tofu never touches the running OS.
+The six nodes run **Talos v1.14.8** and **Kubernetes v1.36.8** (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by [tuppr](../explanation/tuppr.md) from a merged pull request (see "Routine upgrades" below); the `talosctl` and `kubectl` steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.
 
 It is a sequence of hops, not one command. Talos only tests upgrades between adjacent minor releases, always from the latest patch of the current minor, and a Talos OS upgrade never upgrades Kubernetes; that is a separate step (`talosctl upgrade-k8s`).
 
@@ -13,6 +13,17 @@ It is a sequence of hops, not one command. Talos only tests upgrades between adj
 - **Backups first.** Do not start until backups are proven: a fresh `velero backup` `Completed` and a scratch-namespace restore (see [Restore From a Backup](./restore-from-a-backup.md)). `kubectl get backupstoragelocation -n velero` must show `Available`; the default location is Garage (a single-replica StatefulSet that will itself be rescheduled by drains).
 - **Talos API access from Kubernetes (for tuppr, #156).** The control-plane machine config carries `machine.features.kubernetesTalosAPIAccess` with role `os:admin` and namespace `tuppr` (`control-plane.yaml.tftpl`). Talos rejects the feature on workers (`can only be enabled on control plane machines`); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing; tuppr's first health check reads every node and would fail on a worker if that were wrong. Applying it changes no running service: `talosctl apply-config --dry-run` reports "Applied configuration without a reboot" on all three control planes (re-check that after a Talos minor). Anything that can create a `talos.dev` `ServiceAccount` in the `tuppr` namespace can manage every node, so nothing else may run there.
 - Run `terragrunt` only from your own shell; every `talosctl`/`kubectl` command below is the operator's.
+
+## Routine upgrades (tuppr)
+
+A Talos or Kubernetes bump is a PR that changes `spec.talos.version` (`TalosUpgrade/cluster`) or `spec.kubernetes.version` (`KubernetesUpgrade/kubernetes`) in `apps/tuppr/overlays/prod/upgrades.yaml`. Merging it is the go-ahead: tuppr waits for the Saturday 10:00 America/New_York window and then rolls the nodes, with the health checks and alert silences described on its [explanation page](../explanation/tuppr.md). Before merging:
+
+1. Everything in "Read this first" below that is not about `talosctl` still applies: a fresh Velero backup `Completed`, `backupstoragelocation` `Available`, the prerequisites for the Kubernetes step, an etcd snapshot for a minor version.
+2. One minor at a time, from the latest patch of the current minor. A patch release of the current minor needs only the version field.
+3. For a Kubernetes bump, set `cluster.kubernetes_version` in `tofu/live/prod/env.hcl` in the same PR and apply `talos-cluster` only after the roll has finished.
+4. Say in the PR when the window is, and whether to expect the cluster to be busy then (every node drain is one to five minutes of downtime for the single-replica apps on it).
+
+After the roll: `kubectl get talosupgrade,kubernetesupgrade`, `talosctl health`, every Argo CD application `Synced`/`Healthy`, and delete a Failed `*-kopia-maintain-job` once the next one for that repository is `Complete` (see "What hops B to E taught us").
 
 ## The path
 
@@ -115,7 +126,6 @@ Hop A took all six nodes from 1.10.0 to 1.10.9 with the `ce4c9805…` schematic.
 - **A pod that was stuck on a dead dependency stays stuck.** An `oauth2-proxy` that started while Keycloak was down exited and sat in backoff; deleting the pod restarted it at once.
 - Garage was liveness-killed after each move to another node (the same I/O hang seen during backups); it recovers on its own.
 - Mixed patch versions inside one minor are fine while a hop is in progress.
-- Automating this is tracked in #156 (tuppr).
 
 ## What hops B to E taught us (2026-12-18)
 

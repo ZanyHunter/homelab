@@ -37,6 +37,7 @@
 - [Single Sign-On (Keycloak)](./explanation/sso-and-keycloak.md)
 - [Observability](./explanation/observability.md)
 - [Backup and Restore](./explanation/backup-and-restore.md)
+- [Automated Talos and Kubernetes Upgrades (tuppr)](./explanation/tuppr.md)
 - [Public Ingress via Cloudflare Tunnel](./explanation/public-ingress.md)
 - [Immich](./explanation/immich.md)
 - [Self-Hosted Apps](./explanation/self-hosted-apps.md)

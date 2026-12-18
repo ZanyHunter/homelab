@@ -1,0 +1,81 @@
+# The versions every node runs. Changing one of these two version fields and
+# merging the PR starts the roll the next time the maintenance window opens;
+# nothing else in the repo upgrades Talos or Kubernetes. See
+# docs/src/explanation/tuppr.md before editing.
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: cluster
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  talos:
+    version: v1.14.8
+  policy:
+    waitForVolumeDetach: true
+  maintenance:
+    windows:
+      - start: "0 10 * * 6"
+        duration: 4h
+        timezone: America/New_York
+  healthChecks:
+    - apiVersion: velero.io/v1
+      kind: BackupStorageLocation
+      name: default
+      namespace: velero
+      expr: status.phase == "Available"
+      description: Velero backup location Available
+    - apiVersion: velero.io/v1
+      kind: Backup
+      namespace: velero
+      expr: '!has(status.phase) || !(status.phase in ["New", "InProgress", "Finalizing", "FinalizingPartiallyFailed"])'
+      description: no Velero backup running
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      namespace: argocd
+      expr: status.health.status == "Healthy"
+      description: every Argo CD application Healthy
+  silences:
+    - matchers:
+        - name: alertname
+          value: ^(KubeNodeNotReady|KubeNodeUnreachable|KubeletDown|TargetDown|KubePodNotReady|KubeContainerWaiting|KubePodCrashLooping|KubeDeploymentReplicasMismatch|KubeDeploymentRolloutStuck|KubeStatefulSetReplicasMismatch|KubeDaemonSetRolloutStuck)$
+          matchType: "=~"
+      maxDuration: 90m
+---
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: kubernetes
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  kubernetes:
+    version: v1.36.8
+  maintenance:
+    windows:
+      - start: "0 10 * * 6"
+        duration: 4h
+        timezone: America/New_York
+  healthChecks:
+    - apiVersion: v1
+      kind: Node
+      expr: status.conditions.filter(c, c.type == "Ready").all(c, c.status == "True")
+      description: all nodes Ready
+    - apiVersion: velero.io/v1
+      kind: BackupStorageLocation
+      name: default
+      namespace: velero
+      expr: status.phase == "Available"
+      description: Velero backup location Available
+    - apiVersion: velero.io/v1
+      kind: Backup
+      namespace: velero
+      expr: '!has(status.phase) || !(status.phase in ["New", "InProgress", "Finalizing", "FinalizingPartiallyFailed"])'
+      description: no Velero backup running
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      namespace: argocd
+      expr: status.health.status == "Healthy"
+      description: every Argo CD application Healthy

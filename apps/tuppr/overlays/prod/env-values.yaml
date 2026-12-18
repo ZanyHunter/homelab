@@ -1,0 +1,9 @@
+# The per-environment value this app's base/ manifests reference as the
+# __NETWORK_CIDR__ token — see docs/src/explanation/gitops-app-of-apps.md for
+# the base/overlays pattern. Must equal network_cidr in tofu/live/prod/env.hcl.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: env-values
+data:
+  network-cidr: 192.168.160.0/27

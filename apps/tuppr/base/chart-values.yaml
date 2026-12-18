@@ -1,0 +1,30 @@
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+silences:
+  enabled: true
+  alertmanager:
+    address: http://kube-prometheus-stack-alertmanager.monitoring.svc:9093
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+  prometheusRule:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
+rbac:
+  healthCheckRules:
+    - apiGroups: ["velero.io"]
+      resources: ["backupstoragelocations", "backups", "restores", "podvolumebackups"]
+      verbs: ["get", "list", "watch"]
+    - apiGroups: ["argoproj.io"]
+      resources: ["applications"]
+      verbs: ["get", "list", "watch"]

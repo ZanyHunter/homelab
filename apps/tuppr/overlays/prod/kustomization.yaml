@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - env-values.yaml
+  - upgrades.yaml
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: env-values
+      fieldPath: data.network-cidr
+    targets:
+      - select:
+          kind: NetworkPolicy
+          name: allow-talos-api-egress
+        fieldPaths:
+          - spec.egress.0.to.0.ipBlock.cidr
+      - select:
+          kind: NetworkPolicy
+          name: allow-kubernetes-api-egress-jobs
+        fieldPaths:
+          - spec.egress.0.to.0.ipBlock.cidr
+      - select:
+          kind: NetworkPolicy
+          name: allow-webhook-ingress
+        fieldPaths:
+          - spec.ingress.0.from.0.ipBlock.cidr

@@ -1,0 +1,755 @@
+# Pinned `helm template` render of oci://ghcr.io/home-operations/charts/tuppr
+# 0.5.16 with chart-values.yaml, release name tuppr, namespace tuppr. The CRDs
+# are in crds.yaml (`helm show crds`). Committed as static output for the
+# reasons in docs/src/explanation/immich.md; the re-render steps are in
+# docs/src/explanation/tuppr.md.
+---
+# Source: tuppr/templates/serviceaccount.tpl
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tuppr
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: true
+---
+# Source: tuppr/templates/serviceaccount.tpl
+apiVersion: talos.dev/v1alpha1
+kind: ServiceAccount
+metadata:
+  name: tuppr-talosconfig
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  roles:
+    - os:admin
+
+---
+# Source: tuppr/templates/secret.tpl
+apiVersion: v1
+kind: Secret
+metadata:
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+  name: tuppr-webhook-server-cert
+  namespace: 'tuppr'
+
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tuppr-manager-role
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - velero.io
+  resources:
+  - backupstoragelocations
+  - backups
+  - restores
+  - podvolumebackups
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - argoproj.io
+  resources:
+  - applications
+  verbs:
+  - get
+  - list
+  - watch
+# Core resource permissions for controller operations
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - watch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods/eviction
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+  - update
+# Drain resolves the volumes of evicted pods and waits for them to detach.
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - tuppr.home-operations.com
+  resources:
+  - kubernetesupgrades
+  - talosupgrades
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - tuppr.home-operations.com
+  resources:
+  - kubernetesupgrades/finalizers
+  - talosupgrades/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - tuppr.home-operations.com
+  resources:
+  - kubernetesupgrades/status
+  - talosupgrades/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - validatingwebhookconfigurations
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+  - update
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tuppr-manager-rolebinding
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tuppr-manager-role
+subjects:
+- kind: ServiceAccount
+  name: tuppr
+  namespace: tuppr
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tuppr-manager-role
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+# The cert rotator caches Secrets in this namespace, and the admission
+# webhooks read the talosconfig Secret.
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  resourceNames:
+  - tuppr-webhook-server-cert
+  verbs:
+  - update
+  - patch
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tuppr-leader-election-role
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tuppr-manager-rolebinding
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tuppr-manager-role
+subjects:
+- kind: ServiceAccount
+  name: tuppr
+  namespace: tuppr
+---
+# Source: tuppr/templates/rbac.tpl
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tuppr-leader-election-rolebinding
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tuppr-leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: tuppr
+  namespace: tuppr
+
+---
+# Source: tuppr/templates/service.tpl
+apiVersion: v1
+kind: Service
+metadata:
+  name: tuppr-metrics-service
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8081
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+
+---
+# Source: tuppr/templates/webhook.tpl
+apiVersion: v1
+kind: Service
+metadata:
+  name: tuppr-webhook-service
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  ports:
+    - port: 443
+      protocol: TCP
+      targetPort: 9443
+      name: webhook
+  selector:
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+
+---
+# Source: tuppr/templates/deployment.tpl
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tuppr
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+      app.kubernetes.io/instance: tuppr
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: tuppr-0.5.16
+        app.kubernetes.io/name: tuppr
+        app.kubernetes.io/instance: tuppr
+        app.kubernetes.io/version: "0.5.16"
+        app.kubernetes.io/managed-by: Helm
+    spec:
+      enableServiceLinks: false
+      serviceAccountName: tuppr
+      priorityClassName: system-node-critical
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: manager
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+          image: ghcr.io/home-operations/tuppr@sha256:f7126e38f49a6e66bcf2d41e2298a02ad6993f9207544d882d4bcf1458c95861
+          imagePullPolicy: IfNotPresent
+          command:
+            - /manager
+          args:
+            - --log-level=info
+            - --log-format=logfmt
+            - --leader-elect=true
+            - --metrics-bind-address=:8081
+            - --talosconfig-secret=tuppr-talosconfig
+            - --metrics-service-name=tuppr-metrics-service
+            - --webhook-config-name=tuppr-validating-webhook
+            - --webhook-service-name=tuppr-webhook-service
+            - --webhook-secret-name=tuppr-webhook-server-cert
+          env:
+            - name: CONTROLLER_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CONTROLLER_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: CONTROLLER_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: ALERTMANAGER_ADDRESS
+              value: "http://kube-prometheus-stack-alertmanager.monitoring.svc:9093"
+          ports:
+            - name: webhook-server
+              containerPort: 9443
+              protocol: TCP
+            # Serves /metrics plus the /healthz and /readyz probes (single
+            # operational port; see cmd/main.go).
+            - name: metrics
+              containerPort: 8081
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          volumeMounts:
+            - mountPath: /tmp/k8s-webhook-server/serving-certs
+              name: cert
+            - name: talosconfig
+              mountPath: /var/run/secrets/talos.dev
+              readOnly: true
+      volumes:
+        - name: cert
+          secret:
+            defaultMode: 420
+            secretName: tuppr-webhook-server-cert
+        - name: talosconfig
+          secret:
+            secretName: tuppr-talosconfig
+            defaultMode: 420
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+        - effect: NoSchedule
+          key: node-role.kubernetes.io/control-plane
+          operator: Exists
+        - effect: NoSchedule
+          key: node.kubernetes.io/unschedulable
+          operator: Exists
+
+---
+# Source: tuppr/templates/webhook.tpl
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: tuppr-validating-webhook
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+webhooks:
+  - name: vkubernetesupgrade.kb.io
+    admissionReviewVersions:
+      - v1
+    clientConfig:
+      service:
+        name: tuppr-webhook-service
+        namespace: tuppr
+        path: /validate-tuppr-home-operations-com-v1alpha1-kubernetesupgrade
+    failurePolicy: Fail
+    sideEffects: None
+    rules:
+      - apiGroups:
+          - tuppr.home-operations.com
+        apiVersions:
+          - v1alpha1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - kubernetesupgrades
+  - name: vtalosupgrade.kb.io
+    admissionReviewVersions:
+      - v1
+    clientConfig:
+      service:
+        name: tuppr-webhook-service
+        namespace: tuppr
+        path: /validate-tuppr-home-operations-com-v1alpha1-talosupgrade
+    failurePolicy: Fail
+    sideEffects: None
+    rules:
+      - apiGroups:
+          - tuppr.home-operations.com
+        apiVersions:
+          - v1alpha1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - talosupgrades
+---
+# Source: tuppr/templates/prometheusrule.tpl
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tuppr
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: tuppr.talosupgrade
+      rules:
+        # Fires as soon as at least one node has permanently failed. The upgrade
+        # has stopped and will not proceed without manual intervention.
+        - alert: TalosUpgradeNodeFailed
+          expr: tuppr_talos_upgrade_nodes_failed > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Talos upgrade {{ $labels.name }} has
+              {{ $value }} failed node(s)
+            description: >-
+              Talos upgrade {{ $labels.name }} has
+              {{ $value }} node(s) that failed to upgrade.
+              The upgrade has stopped and requires manual intervention
+              (e.g. remove the failed nodes from status or fix the underlying
+              issue and reset with the reset annotation).
+
+        # Fires when the upgrade object itself is in Failed phase.
+        - alert: TalosUpgradeFailed
+          expr: tuppr_talos_upgrade_phase{phase="Failed"} == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Talos upgrade {{ $labels.name }} is in Failed phase
+            description: >-
+              Talos upgrade {{ $labels.name }} has entered the
+              Failed phase. Check controller logs and node conditions for details.
+
+        # Fires when an upgrade stays in an active phase longer than expected.
+        # Typical node upgrade (talosctl + reboot) takes 5–15 min; 1 h means
+        # something is genuinely stuck (crashed pod, unresponsive node, etc.).
+        - alert: TalosUpgradeStuck
+          expr: >-
+            tuppr_talos_upgrade_phase{phase=~"Upgrading|Rebooting|Draining|HealthChecking"} == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Talos upgrade {{ $labels.name }} stuck in
+              {{ $labels.phase }} phase
+            description: >-
+              Talos upgrade {{ $labels.name }} has been in the
+              {{ $labels.phase }} phase for more than
+              1h.
+              Check the upgrade job and target node for errors.
+
+    - name: tuppr.kubernetesupgrade
+      rules:
+        # Fires when the Kubernetes upgrade object itself is in Failed phase.
+        - alert: KubernetesUpgradeFailed
+          expr: tuppr_kubernetes_upgrade_phase{phase="Failed"} == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Kubernetes upgrade {{ $labels.name }} is in Failed phase
+            description: >-
+              Kubernetes upgrade {{ $labels.name }} has entered the
+              Failed phase. Check controller logs and the upgrade job for details.
+
+        # Fires when the Kubernetes upgrade stays in an active phase too long.
+        # A full control-plane upgrade typically completes in under 30 min.
+        - alert: KubernetesUpgradeStuck
+          expr: >-
+            tuppr_kubernetes_upgrade_phase{phase=~"Upgrading|HealthChecking"} == 1
+          for: 45m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Kubernetes upgrade {{ $labels.name }} stuck in
+              {{ $labels.phase }} phase
+            description: >-
+              Kubernetes upgrade {{ $labels.name }} has been in the
+              {{ $labels.phase }} phase for more than 45 minutes.
+              Check the upgrade job and control-plane nodes for errors.
+
+    - name: tuppr.blocked
+      rules:
+        # Fires when an upgrade has been blocked on an external dependency
+        # (image registry, another active upgrade, suspended annotation) long
+        # enough to suggest the dependency itself is broken, not just slow.
+        - alert: TupprUpgradeBlocked
+          expr: tuppr_upgrade_progressing{reason=~"Waiting.*|Suspended"} == 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              {{ $labels.upgrade_type | title }} upgrade
+              {{ $labels.name }} blocked
+              ({{ $labels.reason }})
+            description: >-
+              {{ $labels.upgrade_type }} upgrade
+              {{ $labels.name }} has been blocked with reason
+              {{ $labels.reason }} for more than
+              30m.
+              Check the upgrade's status conditions and message.
+
+    - name: tuppr.jobs
+      rules:
+        # Fires when an upgrade job has been running longer than the configured
+        # active deadline (talos: ~100 min worst-case, kubernetes: 60 min).
+        # 1 h is a safe threshold that catches truly stuck jobs without false
+        # positives on slow-but-healthy upgrades.
+        - alert: UpgradeJobRunningTooLong
+          expr: tuppr_upgrade_jobs_active > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              {{ $labels.upgrade_type | title }} upgrade job running
+              for over 1 hour
+            description: >-
+              A {{ $labels.upgrade_type }} upgrade job has been
+              active for more than 1 hour, which exceeds the expected duration.
+              The job may be stuck. Check the job logs in the controller namespace.
+
+    - name: tuppr.operator
+      rules:
+        - alert: TupprOperatorAbsent
+          expr: absent(tuppr_build_info)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: tuppr operator is not reporting metrics
+            description: >-
+              No tuppr operator instance has reported metrics for 5 minutes.
+              Upgrade alerts in this group will not fire while the operator is
+              down. Check the controller deployment and ServiceMonitor.
+
+        - alert: TupprUpgradeFailureRate
+          expr: >-
+            sum(increase(tuppr_upgrades_completed_total{result="failure"}[1h])) > 2
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: tuppr has recorded multiple upgrade failures
+            description: >-
+              tuppr recorded more than 2 failed upgrade completions in the last
+              hour. Inspect recent TalosUpgrade/KubernetesUpgrade objects and
+              the controller logs.
+
+---
+# Source: tuppr/templates/servicemonitor.tpl
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tuppr
+  namespace: tuppr
+  labels:
+    helm.sh/chart: tuppr-0.5.16
+    app.kubernetes.io/name: tuppr
+    app.kubernetes.io/instance: tuppr
+    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/managed-by: Helm
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tuppr
+      app.kubernetes.io/instance: tuppr
+  endpoints:
+    - port: metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics

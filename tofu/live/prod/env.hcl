@@ -49,7 +49,6 @@ locals {
     argocd_apps           = "2.0.10"
     csi_driver_nfs        = "4.13.4"
     ceph_csi_rbd          = "3.17.1"
-    minio                 = "5.4.0"
     velero                = "12.2.5"
     keycloak              = "7.4.0"
     oauth2_proxy          = "10.7.4"
@@ -68,11 +67,9 @@ locals {
   backup = {
     schedule           = "0 3 * * *"
     ttl                = "720h"
-    minio_bucket       = "velero"
-    minio_storage_size = "50Gi"
   }
 
-  # Garage replaces MinIO as Velero's S3 backend (#108). Pinned by digest;
+  # Garage is Velero's S3 backend (replaced MinIO, #108). Pinned by digest;
   # swap `image` for a mirror we control if Docker Hub ever pulls it too.
   garage = {
     image     = "dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"

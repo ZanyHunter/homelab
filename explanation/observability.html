@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b297efbe.js";
+            window.path_to_searchindex_js = "../searchindex-8085b3a1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d15e3321.js"></script>
@@ -213,10 +213,11 @@
 <li><strong>Grafana Alloy</strong>, a DaemonSet on every node (including control planes — see “Talos control-plane taint” below) shipping every pod’s container logs into Loki, labeled by namespace/pod/container. The current, maintained log-shipping agent — Promtail is deprecated upstream.</li>
 </ul>
 <h2 id="alerting-whats-covered-and-where-it-goes"><a class="header" href="#alerting-whats-covered-and-where-it-goes">Alerting: what’s covered, and where it goes</a></h2>
-<p>Node down/not-ready, pod crash-looping, and PVC-nearly-full are already covered by kube-prometheus-stack’s own bundled default alert rules (<code>defaultRules.create</code>, on by default) — no extra work needed for those. Two more are added explicitly via the chart’s <code>additionalPrometheusRulesMap</code> value:</p>
+<p>Node down/not-ready, pod crash-looping, and PVC-nearly-full are already covered by kube-prometheus-stack’s own bundled default alert rules (<code>defaultRules.create</code>, on by default) — no extra work needed for those. Three more are added explicitly via the chart’s <code>additionalPrometheusRulesMap</code> value:</p>
 <ul>
 <li><strong><code>CertManagerCertificateExpiringSoon</code></strong> — fires when any cert-manager-managed certificate is within 7 days of expiry.</li>
 <li><strong><code>VeleroBackupStale</code></strong> — fires when a Velero schedule hasn’t produced a successful backup in the last ~28 hours (a buffer past the daily 03:00 schedule — see <a href="./backup-and-restore.html">Backup and Restore</a>).</li>
+<li><strong><code>RBDDeviceIOStalled</code></strong> — fires when a kernel RBD device on a node has I/O in flight and zero completions for 15 minutes. Stalls of 5 to 6 minutes happen several times a day and are tolerated (see <a href="./ceph-backed-storage.html">Ceph-Backed Storage</a>), so this only flags the rare longer ones.</li>
 </ul>
 <p>Every alert (aside from the chart’s always-firing <code>Watchdog</code> heartbeat, deliberately routed to a <code>null</code> receiver) routes to a <strong>Discord</strong> webhook, configured via <code>alertmanager.config</code> in <code>tofu/modules/observability/main.tf</code>’s <code>helm_release.kube_prometheus_stack</code>. The webhook URL lives encrypted at <code>discord_alert_webhook</code> in <code>tofu/secrets.enc.yaml</code> — see “Secrets management” in <code>CLAUDE.md</code>.</p>
 <h3 id="why-cert-managervelero-dont-get-a-servicemonitor"><a class="header" href="#why-cert-managervelero-dont-get-a-servicemonitor">Why cert-manager/Velero don’t get a <code>ServiceMonitor</code></a></h3>

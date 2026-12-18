@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b297efbe.js";
+            window.path_to_searchindex_js = "../searchindex-8085b3a1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d15e3321.js"></script>
@@ -291,7 +291,7 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
 <p>With the guest agent in place and the disks grown, each node took 1 to 3 minutes: <code>kubectl drain</code>, <code>talosctl upgrade --image &lt;factory installer&gt; --wait</code> with the client that matches the version the node is running, wait for machine stage <code>running</code> and Ready, then check pods and Argo CD. A control plane takes about 2 minutes; a whole hop (six nodes) took 15 to 25 minutes. The same checks ran after every node and the batch stopped at the first anomaly: <code>talosctl health</code>, <code>etcd status</code> for control planes, no pod that is not Ready, all 20 Argo CD applications Synced and Healthy.</p>
 <ul>
 <li><strong>Take an etcd snapshot before each hop and again before its control planes.</strong> Every node also got a machine-config dump (it holds secrets: keep it out of git).</li>
-<li><strong>After a node moves, Argo CD can show applications as <code>Unknown</code>.</strong> The repo-server restarts on the drained node and the application controller records <code>connection refused</code> until its next refresh; <code>kubectl -n argocd annotate application &lt;app&gt; argocd.argoproj.io/refresh=hard</code> clears it. A velero <code>*-kopia-maintain-job</code> pod in <code>Error</code> right after a drain is the same kind of noise: it ran while Garage was moving and Velero retries it.</li>
+<li><strong>After a node moves, Argo CD can show applications as <code>Unknown</code>.</strong> The repo-server restarts on the drained node and the application controller records <code>connection refused</code> until its next refresh; <code>kubectl -n argocd annotate application &lt;app&gt; argocd.argoproj.io/refresh=hard</code> clears it. A velero <code>*-kopia-maintain-job</code> pod in <code>Error</code> right after a drain ran while Garage was moving; Velero starts a new job within a minute, but the failed Job object stays and raises a <code>KubeJobFailed</code> alert in Discord. Once a newer job for the same repository is <code>Complete</code>, delete the failed one (<code>kubectl -n velero delete job &lt;name&gt;</code>).</li>
 <li><strong>Talos 1.13 and later uncordon the node themselves after <code>upgrade</code></strong>, so a manual <code>kubectl uncordon</code> reports “already uncordoned”.</li>
 <li><strong><code>upgrade-k8s</code> is worth running once more after the last Talos hop.</strong> Talos 1.14’s bootstrap manifests differ from 1.13’s (Flannel 0.28.8 to 0.28.11 with <code>EnableNFTables</code>, kube-proxy and CoreDNS resources and affinity). <code>talosctl upgrade-k8s --to &lt;current version&gt;</code> with the 1.14 client applied them in under two minutes with no pod restarts beyond the Flannel DaemonSet roll. Always run <code>--dry-run</code> first and read the manifest diff.</li>
 <li><strong>Flannel and CoreDNS move on every Kubernetes step</strong> (Flannel 0.26.7 to 0.27.4 to 0.28.9 to 0.28.8, CoreDNS 1.12.1 to 1.14.7). Pods keep their existing connectivity through the DaemonSet roll; check an external URL through ingress before and after.</li>

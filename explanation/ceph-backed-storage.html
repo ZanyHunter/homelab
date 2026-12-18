@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b297efbe.js";
+            window.path_to_searchindex_js = "../searchindex-8085b3a1.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d15e3321.js"></script>
@@ -197,6 +197,9 @@
 <li><strong><code>env.hcl</code>’s <code>ceph</code> block</strong> (<code>pool_name</code>, <code>cluster_id</code>, <code>monitors</code>) holds the facts about the shared physical cluster — the fsid/monitor addresses are the same regardless of environment (same 3 physical nodes), only the pool name is environment-scoped so dev/prod don’t collide on the same physical cluster.</li>
 </ul>
 <p><strong>CephX credentials</strong> (Ceph’s own internal auth, separate from Proxmox’s PVE user management) can’t be Tofu-managed — see the <a href="../guides/deploy-from-scratch.html">Deploy From Scratch</a> guide’s prerequisites for the required manual bootstrap step, and <a href="../guides/stand-up-a-new-environment.html">Stand Up a New Environment</a> for repeating it on a new environment. <code>ceph_rbd_client_key</code> in <code>secrets.enc.yaml</code> is keyed <strong>per environment</strong> (<code>{dev: ..., prod: ...}</code>), not a single flat value — dev and prod each get their own CephX auth entity scoped to their own pool, and a shared single key silently breaks whichever environment doesn’t currently own the stored value (found live the first time dev and prod coexisted: <code>ceph-csi</code>’s connection failed <code>rados: ret=-13, Permission denied</code> rather than the Tofu apply itself hard-failing). If <code>ceph-csi</code>’s provisioner already attempted and failed a connection before the correct key was in place, it can cache that failure — <code>kubectl rollout restart deployment -n ceph-csi-rbd ceph-csi-rbd-provisioner</code> forces it to reconnect with the current Secret.</p>
+<h2 id="rbd-stalls-are-tolerated-not-fixed"><a class="header" href="#rbd-stalls-are-tolerated-not-fixed">RBD stalls are tolerated, not fixed</a></h2>
+<p>The workers’ kernel RBD devices stall for minutes at a time: I/O is submitted and nothing completes, on every Ceph-backed volume of a node at once (issue #165). Over 8 days of node-exporter data there were 57 episodes, about 7 a day, mostly on k8s-node-02. Durations are not a smooth spread: 35 of 57 lasted 4.5 to 6 minutes, 13 lasted 10 minutes or more, 3 lasted 15 or more, and the longest was 24. Ceph reports <code>HEALTH_OK</code> with 1 to 5 ms OSD commit latency at rest. The operator’s assessment is that latency spikes under load on the disks beneath the hyperconverged Ceph hosts, which this repo cannot fix, so workloads are sized to ride it out instead. None were seen in the 13 hours after the 2026-12-18 Talos 1.14 and kernel 6.18 upgrade, which is too short to call it fixed.</p>
+<p>The rule for anything with a Ceph-backed volume: a liveness probe must tolerate at least 30 minutes of the process being unresponsive, or not exist. A restart cannot unwedge the volume, and a start during a stall can crash on opening its database. Over those 8 days, 12 of Garage’s 13 restarts and all 4 of Prowlarr’s fell inside stall windows; no other workload’s restarts correlated.</p>
 <h2 id="verification"><a class="header" href="#verification">Verification</a></h2>
 <pre><code class="language-bash">kubectl get storageclass ceph-rbd-dev
 kubectl get pods -n ceph-csi-rbd

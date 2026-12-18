@@ -174,7 +174,7 @@ resource "proxmox_virtual_environment_vm" "nodes" {
     discard     = "on"
     ssd         = true
     file_format = "raw"
-    size        = 20
+    size        = each.value.role == "controlplane" ? var.node_resources.controlplane.disk_gb : var.node_resources.worker.disk_gb
     # file_id      = proxmox_virtual_environment_download_file.iso[each.value.proxmox_node].id
   }
 

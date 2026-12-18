@@ -32,12 +32,14 @@ locals {
   # before prod is ever actually applied.
   node_resources = {
     controlplane = {
-      cores  = 4
-      memory = 6144
+      cores   = 4
+      memory  = 6144
+      disk_gb = 40
     }
     worker = {
-      cores  = 8
-      memory = 16384
+      cores   = 8
+      memory  = 16384
+      disk_gb = 40
     }
   }
 

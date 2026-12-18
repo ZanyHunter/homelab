@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-98b2d7b7.js";
+            window.path_to_searchindex_js = "../searchindex-33a92afc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-57119c9c.js"></script>
+        <script src="../toc-922697e1.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -239,7 +239,7 @@
   --from=cronjob/wikipedia-updater \
   -n wikipedia
 </code></pre>
-<p>Watch it with <code>kubectl get pods -n wikipedia -l job-name=&lt;the job name above&gt; -w</code>; each <code>sync-*</code>/<code>reindex-*</code> init container’s own logs are available via <code>kubectl logs -n wikipedia &lt;pod&gt; -c &lt;container-name&gt;</code> while it runs. Same command works on dev, just against dev’s kubeconfig context — the Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.</p>
+<p>Watch it with <code>kubectl get pods -n wikipedia -l job-name=&lt;the job name above&gt; -w</code>; each <code>sync-*</code>/<code>reindex-*</code> init container’s own logs are available via <code>kubectl logs -n wikipedia &lt;pod&gt; -c &lt;container-name&gt;</code> while it runs. The Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.</p>
 <h2 id="per-environment-scope-prod-gets-everything-dev-doesnt"><a class="header" href="#per-environment-scope-prod-gets-everything-dev-doesnt">Per-environment scope: prod gets everything, dev doesn’t</a></h2>
 <p>Testing this app is genuinely useful on dev, but permanently carrying prod’s full ~162GB bundle there just to do so isn’t — a dev-only cluster shouldn’t need 150GB+ of storage for one app it’s not the source of truth for. <code>apps/wikipedia/base/updater-cronjob.yaml</code> lists all twelve <code>sync-*</code>/<code>reindex-*</code> steps (one pair per series) as <code>initContainers</code>, plus a single trivial always-present main container (<code>done</code>, just <code>curl</code> running <code>true</code> — Kubernetes Jobs require at least one non-init container) rather than promoting the last series’ own <code>reindex</code> step into that role. That structural choice is what makes per-environment subsetting clean: <strong>prod’s overlay makes no changes at all</strong> (all twelve steps run), while <strong>dev’s overlay (<code>overlays/dev/kustomization.yaml</code>) adds a <code>patches:</code> block</strong> that strategic-merge-deletes eight of the twelve init containers by name (<code>$patch: delete</code>), leaving only <code>sync-wikiquote</code>/<code>reindex-wikiquote</code>/<code>sync-wikivoyage</code>/<code>reindex-wikivoyage</code> — the two smallest series, ~2GB total, already proven live end-to-end. <code>reindex.sh</code>‘s own prune loop iterates over all six series’ prefixes regardless of environment; for a series that was never downloaded on a given environment, the glob simply matches nothing and the loop no-ops, so it needed no environment-specific change at all.</p>
 <p>The PVC’s size is environment-specific too, via the same <code>env-values.yaml</code>/<code>replacements:</code> mechanism already used for hostnames and StorageClass names (a new <code>pvc-size</code> key, substituted into <code>data-pvc.yaml</code>’s <code>__DATA_PVC_SIZE__</code> token): 320Gi for prod’s full bundle, 5Gi for dev’s two-series subset. Since Kubernetes PVCs can only grow, never shrink, moving dev from its original 320Gi (provisioned before this split existed) down to 5Gi needed the PVC deleted and recreated, not just reapplied — safe here since <code>nfs-dev</code>’s StorageClass has <code>reclaimPolicy: Delete</code> (the backing NFS subdirectory is actually removed, not orphaned) and this app’s data is a re-fetchable cache to begin with.</p>

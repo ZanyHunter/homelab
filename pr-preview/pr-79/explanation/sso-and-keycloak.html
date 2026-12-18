@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-98b2d7b7.js";
+            window.path_to_searchindex_js = "../searchindex-33a92afc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-57119c9c.js"></script>
+        <script src="../toc-922697e1.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -186,7 +186,7 @@
 <hr>
 <h2 id="whats-deployed"><a class="header" href="#whats-deployed">What’s deployed</a></h2>
 <p><strong>Postgres</strong>: a hand-rolled single-instance <code>StatefulSet</code> (not a chart — see the comment at the top of <code>tofu/modules/keycloak-infra/main.tf</code> for why), on the Ceph-backed <code>StorageClass</code> (real block storage, migrated off NFS — see <a href="./ceph-backed-storage.html">Ceph-Backed Storage</a>, #28) rather than the NFS-backed one everything else here uses, since Postgres’s fsync/locking semantics are exactly the case that StorageClass exists for.</p>
-<p><strong>Keycloak</strong>: the <a href="https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx">codecentric/keycloakx</a> chart. Chosen over Bitnami’s chart for the same pinned-version reason as MinIO (see <code>tofu/modules/backup/main.tf</code>). Reachable at:</p>
+<p><strong>Keycloak</strong>: the <a href="https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx">codecentric/keycloakx</a> chart. Chosen over Bitnami’s chart for the same pinned-version reason as MinIO (see <code>tofu/modules/backup/main.tf</code>). The server image tag is pinned separately from the chart (<code>keycloak_version</code> in <code>env.hcl</code>), so a security release doesn’t have to wait for a chart release. A Keycloak minor-version upgrade can change the database schema and cannot be rolled back, so take a Velero backup and a <code>pg_dump</code> of the <code>keycloak</code> database first. Reachable at:</p>
 <div class="mdbook-tabs-container" data-tabglobal="domain">
 <nav class="mdbook-tabs">
 <button class="mdbook-tab active" data-tabname="Production">Production</button>

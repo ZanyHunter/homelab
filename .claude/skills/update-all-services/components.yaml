@@ -7,6 +7,7 @@
 #   hcl: <key>                       a `key = "value"` line in tofu/live/prod/env.hcl (chart_versions.* included)
 #   mise: <tool>                     a pin in mise.toml
 #   live: talos|kubernetes           read from `kubectl get nodes`
+#   file: <path>, re: <regex>        first capture group of a regex in a repo file (for images pinned by digest only)
 # upstream:
 #   github: owner/repo               latest non-prerelease GitHub release (fallback: newest tag)
 #   helm: {repo, chart}              newest stable chart in the repo's index.yaml
@@ -38,6 +39,7 @@ components:
   - {id: tdarr,             track: gitops, floating: true, pin: {image: ghcr.io/haveagitgat/tdarr}, upstream: {github: HaveAGitGat/Tdarr}}
   - {id: seerr,             track: gitops, floating: true, pin: {image: ghcr.io/seerr-team/seerr}, upstream: {github: seerr-team/seerr}}
   - {id: jellyfin,          track: gitops, pin: {image: jellyfin/jellyfin}, upstream: {github: jellyfin/jellyfin}, note: "tag is <major>.<minor>.<YYYYMMDD-HHMMSS>, there is no <major>.<minor>.0; a major bump migrates jellyfin.db one way and needs the SSO plugin (Buco7854/jellyfin-plugin-sso) at the same major: follow docs/src/explanation/jellyfin.md 'Upgrading across a major version' (backup, rehearse on a copy, duplicate-path check)."}
+  - {id: tuppr,             track: gitops, pin: {file: apps/tuppr/base/tuppr.yaml, re: 'helm\.sh/chart: tuppr-([0-9.]+)'}, upstream: {github: home-operations/tuppr}, note: "static helm render + CRDs in apps/tuppr/base, image pinned by digest; re-render per docs/src/explanation/tuppr.md and diff the CRDs against the two resources in overlays/prod/upgrades.yaml. Not a node roll by itself, but a new Talos minor needs a tuppr release whose webhook tables know it."}
   - {id: pinchflat,         track: gitops, pin: {image: ghcr.io/kieraneglin/pinchflat}, upstream: {github: kieraneglin/pinchflat}, note: "GHCR tag list lags GitHub Releases; verify the tag exists before pinning."}
   - {id: changedetection,   track: gitops, pin: {image: ghcr.io/dgtlmoon/changedetection.io}, upstream: {github: dgtlmoon/changedetection.io}}
   - {id: homepage,          track: gitops, pin: {image: ghcr.io/gethomepage/homepage}, upstream: {github: gethomepage/homepage}}
@@ -89,8 +91,8 @@ components:
   - {id: postgres-keycloak, track: tofu, pin: {hcl: postgres_version}, upstream: {none: "major version only (16); minor floats"}}
 
   # ---- Node platform (track: platform) ---------------------------------------------
-  - {id: talos,             track: platform, pin: {live: talos}, upstream: {github: siderolabs/talos}, note: "One minor at a time; the env.hcl value is NOT what the nodes run - check live."}
-  - {id: kubernetes,        track: platform, pin: {live: kubernetes}, upstream: {github: kubernetes/kubernetes}, note: "One minor at a time via talosctl upgrade-k8s."}
+  - {id: talos,             track: platform, pin: {live: talos}, upstream: {github: siderolabs/talos}, note: "One minor at a time; the env.hcl value is NOT what the nodes run - check live. Rolled by tuppr: a PR bumping spec.talos.version in apps/tuppr/overlays/prod/upgrades.yaml; merging it is the go-ahead (docs/src/explanation/tuppr.md)."}
+  - {id: kubernetes,        track: platform, pin: {live: kubernetes}, upstream: {github: kubernetes/kubernetes}, note: "One minor at a time. Rolled by tuppr: spec.kubernetes.version in apps/tuppr/overlays/prod/upgrades.yaml plus cluster.kubernetes_version in env.hcl in the same PR; apply talos-cluster only after the roll."}
 
   # ---- Operator toolchain (not cluster services; bump when asked) --------------------
   - {id: tool-opentofu,     track: toolchain, pin: {mise: opentofu}, upstream: {github: opentofu/opentofu}}

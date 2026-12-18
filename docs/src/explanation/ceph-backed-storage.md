@@ -24,6 +24,12 @@ The pool is dedicated (`k8s-<cluster_name>-rbd`), not shared with the pool VM di
 
 **CephX credentials** (Ceph's own internal auth, separate from Proxmox's PVE user management) can't be Tofu-managed — see the [Deploy From Scratch](../guides/deploy-from-scratch.md) guide's prerequisites for the required manual bootstrap step, and [Stand Up a New Environment](../guides/stand-up-a-new-environment.md) for repeating it on a new environment. `ceph_rbd_client_key` in `secrets.enc.yaml` is keyed **per environment** (`{dev: ..., prod: ...}`), not a single flat value — dev and prod each get their own CephX auth entity scoped to their own pool, and a shared single key silently breaks whichever environment doesn't currently own the stored value (found live the first time dev and prod coexisted: `ceph-csi`'s connection failed `rados: ret=-13, Permission denied` rather than the Tofu apply itself hard-failing). If `ceph-csi`'s provisioner already attempted and failed a connection before the correct key was in place, it can cache that failure — `kubectl rollout restart deployment -n ceph-csi-rbd ceph-csi-rbd-provisioner` forces it to reconnect with the current Secret.
 
+## RBD stalls are tolerated, not fixed
+
+The workers' kernel RBD devices stall for minutes at a time: I/O is submitted and nothing completes, on every Ceph-backed volume of a node at once (issue #165). Over 8 days of node-exporter data there were 57 episodes, about 7 a day, mostly on k8s-node-02. Durations are not a smooth spread: 35 of 57 lasted 4.5 to 6 minutes, 13 lasted 10 minutes or more, 3 lasted 15 or more, and the longest was 24. Ceph reports `HEALTH_OK` with 1 to 5 ms OSD commit latency at rest. The operator's assessment is that latency spikes under load on the disks beneath the hyperconverged Ceph hosts, which this repo cannot fix, so workloads are sized to ride it out instead. None were seen in the 13 hours after the 2026-12-18 Talos 1.14 and kernel 6.18 upgrade, which is too short to call it fixed.
+
+The rule for anything with a Ceph-backed volume: a liveness probe must tolerate at least 30 minutes of the process being unresponsive, or not exist. A restart cannot unwedge the volume, and a start during a stall can crash on opening its database. Over those 8 days, 12 of Garage's 13 restarts and all 4 of Prowlarr's fell inside stall windows; no other workload's restarts correlated.
+
 ## Verification
 
 ```bash

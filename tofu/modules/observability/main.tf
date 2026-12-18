@@ -213,14 +213,14 @@ resource "helm_release" "kube_prometheus_stack" {
               rules = [
                 {
                   alert = "RBDDeviceIOStalled"
-                  # In-flight requests with zero completions: the kernel client is
-                  # waiting on an OSD connection that is not answering (#165).
+                  # In-flight requests with zero completions. Stalls of 5 to 6 minutes
+                  # are normal here (#165); 15 minutes is longer than all but a few.
                   expr   = "(node_disk_io_now{device=~\"rbd.*\"} > 0) and on(instance, device) ((rate(node_disk_reads_completed_total{device=~\"rbd.*\"}[1m]) + rate(node_disk_writes_completed_total{device=~\"rbd.*\"}[1m])) == 0)"
-                  for    = "1m"
+                  for    = "15m"
                   labels = { severity = "warning" }
                   annotations = {
-                    summary     = "RBD device {{ $labels.device }} on {{ $labels.instance }} has I/O in flight and nothing completing"
-                    description = "Every pod with a Ceph-backed volume on this node is blocked on disk I/O; stalls of 3 to 11 minutes were seen before (issue #165). Check Ceph health and `dmesg` on the node."
+                    summary     = "RBD device {{ $labels.device }} on {{ $labels.instance }} has had I/O in flight and nothing completing for 15 minutes"
+                    description = "Every pod with a Ceph-backed volume on this node is blocked on disk I/O, and a stall this long is past what probes are sized for (issue #165). Check Ceph health and `dmesg` on the node."
                   }
                 }
               ]

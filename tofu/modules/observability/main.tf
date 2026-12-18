@@ -97,6 +97,12 @@ resource "helm_release" "kube_prometheus_stack" {
       kubeScheduler         = { enabled = false }
       kubeProxy             = { enabled = false }
       defaultRules = {
+        # Replaced below: Talos's own controllers call the apiserver with an admin
+        # certificate that never has more than 30 minutes left, which trips the
+        # stock rule (1% of requests under 24h) after every node reboot.
+        disabled = {
+          KubeClientCertificateExpiration = true
+        }
         rules = {
           kubeControllerManager  = false
           kubeSchedulerAlerting  = false
@@ -200,6 +206,37 @@ resource "helm_release" "kube_prometheus_stack" {
                   annotations = {
                     summary     = "Velero schedule {{ $labels.schedule }} has no successful backup in over 24h"
                     description = "No successful Velero backup for schedule {{ $labels.schedule }} recently — check `velero backup get`."
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        kube-apiserver-client-certs = {
+          groups = [
+            {
+              name = "kube-apiserver-client-certs.rules"
+              rules = [
+                {
+                  alert = "KubeClientCertificateExpiration"
+                  # Requests whose client certificate has between 30 minutes and 7 days
+                  # left (bucket le=604800 minus le=1800); the bucket labels are floats.
+                  expr   = "sum by (instance) (increase(apiserver_client_certificate_expiration_seconds_bucket{job=\"apiserver\",le=\"604800.0\"}[15m])) - sum by (instance) (increase(apiserver_client_certificate_expiration_seconds_bucket{job=\"apiserver\",le=\"1800.0\"}[15m])) > 0"
+                  for    = "5m"
+                  labels = { severity = "warning" }
+                  annotations = {
+                    summary     = "A client certificate used against the apiserver on {{ $labels.instance }} expires in under 7 days"
+                    description = "Find which kubeconfig or component still presents it; kubelet and component certificates rotate themselves, a kubeconfig does not."
+                  }
+                },
+                {
+                  alert  = "KubeClientCertificateExpiration"
+                  expr   = "sum by (instance) (increase(apiserver_client_certificate_expiration_seconds_bucket{job=\"apiserver\",le=\"86400.0\"}[15m])) - sum by (instance) (increase(apiserver_client_certificate_expiration_seconds_bucket{job=\"apiserver\",le=\"1800.0\"}[15m])) > 0"
+                  for    = "5m"
+                  labels = { severity = "critical" }
+                  annotations = {
+                    summary     = "A client certificate used against the apiserver on {{ $labels.instance }} expires in under 24 hours"
+                    description = "Find which kubeconfig or component still presents it; kubelet and component certificates rotate themselves, a kubeconfig does not."
                   }
                 }
               ]

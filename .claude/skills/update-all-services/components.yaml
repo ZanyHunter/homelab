@@ -37,7 +37,7 @@ components:
   - {id: byparr,            track: gitops, floating: true, pin: {image: ghcr.io/thephaseless/byparr}, upstream: {github: ThePhaseless/Byparr}}
   - {id: tdarr,             track: gitops, floating: true, pin: {image: ghcr.io/haveagitgat/tdarr}, upstream: {github: HaveAGitGat/Tdarr}}
   - {id: seerr,             track: gitops, floating: true, pin: {image: ghcr.io/seerr-team/seerr}, upstream: {github: seerr-team/seerr}}
-  - {id: jellyfin,          track: gitops, pin: {image: jellyfin/jellyfin}, upstream: {github: jellyfin/jellyfin}}
+  - {id: jellyfin,          track: gitops, pin: {image: jellyfin/jellyfin}, upstream: {github: jellyfin/jellyfin}, note: "tag is <major>.<minor>.<YYYYMMDD-HHMMSS>, there is no <major>.<minor>.0; a major bump migrates jellyfin.db one way and needs the SSO plugin (Buco7854/jellyfin-plugin-sso) at the same major: follow docs/src/explanation/jellyfin.md 'Upgrading across a major version' (backup, rehearse on a copy, duplicate-path check)."}
   - {id: pinchflat,         track: gitops, pin: {image: ghcr.io/kieraneglin/pinchflat}, upstream: {github: kieraneglin/pinchflat}, note: "GHCR tag list lags GitHub Releases; verify the tag exists before pinning."}
   - {id: changedetection,   track: gitops, pin: {image: ghcr.io/dgtlmoon/changedetection.io}, upstream: {github: dgtlmoon/changedetection.io}}
   - {id: homepage,          track: gitops, pin: {image: ghcr.io/gethomepage/homepage}, upstream: {github: gethomepage/homepage}}

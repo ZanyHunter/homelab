@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8085b3a1.js";
+            window.path_to_searchindex_js = "../searchindex-45f0be1d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d15e3321.js"></script>
@@ -182,7 +182,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="resize-cluster-nodes"><a class="header" href="#resize-cluster-nodes">Resize Cluster Nodes</a></h1>
-<p>Node CPU, memory and root-disk size (<code>disk_gb</code>) come from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. Growing a disk resizes the Ceph image online and Talos grows <code>/var</code> into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with <code>DiskPressure</code> and <code>ImagePullBackOff</code>; prod’s 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
+<p>Node CPU model (<code>cpu_type</code>), cores, memory and root-disk size (<code>disk_gb</code>) come from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. A new <code>cpu_type</code> takes effect on the same provider reboot (Proxmox applies pending hardware config when it restarts the VM); the guest’s <code>/proc/cpuinfo</code> shows it afterwards. Growing a disk resizes the Ceph image online and Talos grows <code>/var</code> into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with <code>DiskPressure</code> and <code>ImagePullBackOff</code>; prod’s 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
 <hr>
 <pre><code class="language-bash">export KUBECONFIG=&lt;kubeconfig for this environment&gt;
 terragrunt plan   # confirm only memory/cores changes on the nodes you expect

@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-02352f7d.js";
+            window.path_to_searchindex_js = "../searchindex-ee7efbc4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-d15e3321.js"></script>
+        <script src="../toc-2235a2b9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -224,6 +224,7 @@
 <h3 id="why-cert-managervelero-dont-get-a-servicemonitor"><a class="header" href="#why-cert-managervelero-dont-get-a-servicemonitor">Why cert-manager/Velero don’t get a <code>ServiceMonitor</code></a></h3>
 <p>The obvious way to add a new scrape target to a Prometheus-Operator-managed Prometheus is a <code>ServiceMonitor</code> custom resource. That would mean creating one in <code>core-addons</code> (for cert-manager) and <code>backup</code> (for Velero) — but a <code>ServiceMonitor</code> needs the Prometheus Operator’s CRDs to already exist, and <code>core-addons</code>/<code>backup</code> apply <em>before</em> <code>observability</code> in the Terragrunt DAG. That’s a real ordering conflict, not a cosmetic one.</p>
 <p>Instead, both cert-manager and Velero already expose Prometheus-annotation-style metrics (<code>prometheus.io/scrape</code>/<code>.../port</code>/<code>.../path</code> pod annotations) by default in their own charts — no values change needed on their side. <code>tofu/modules/observability/main.tf</code> picks those up via <code>prometheus.prometheusSpec.additionalScrapeConfigs</code>, a plain scrape-config addition rendered by the <em>same</em> <code>helm_release</code> as the Prometheus Operator CRDs themselves — no separate custom resource, no ordering risk. The two new alert rules above use the same reasoning: <code>additionalPrometheusRulesMap</code> is rendered by that same <code>helm_release</code>, unlike a standalone <code>PrometheusRule</code>.</p>
+<p>tuppr (the Talos/Kubernetes upgrade controller, <code>apps/tuppr/</code>) is the exception and ships a real <code>ServiceMonitor</code> and <code>PrometheusRule</code>: it is GitOps-managed, so on a live cluster Argo CD syncs it long after the Prometheus Operator CRDs exist (on a from-scratch apply its sync retries until they do). Both carry <code>release: kube-prometheus-stack</code>, the label this Prometheus selects on, and <code>allow-scrape-targets-egress</code> above lets Prometheus reach it on 8081. See <a href="./tuppr.html">Automated Talos and Kubernetes Upgrades</a>.</p>
 <h3 id="talos-control-plane-taint"><a class="header" href="#talos-control-plane-taint">Talos control-plane taint</a></h3>
 <p>Talos control-plane nodes carry a <code>NoSchedule</code> taint, and neither the node-exporter subchart nor the Alloy chart tolerate it by default — without an explicit toleration, both DaemonSets would silently skip 3 of this cluster’s 6 nodes. <code>tofu/modules/observability/main.tf</code> adds a blanket <code>{ operator = "Exists", effect = "NoSchedule" }</code> toleration to both.</p>
 <h3 id="kube-proxyschedulercontroller-manager-scrape-targets"><a class="header" href="#kube-proxyschedulercontroller-manager-scrape-targets">kube-proxy/scheduler/controller-manager scrape targets</a></h3>

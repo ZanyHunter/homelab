@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-02352f7d.js";
+            window.path_to_searchindex_js = "../searchindex-ee7efbc4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-d15e3321.js"></script>
+        <script src="../toc-2235a2b9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,7 +182,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="upgrade-talos-and-kubernetes"><a class="header" href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a></h1>
-<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the route for the next minors. It is run with <code>talosctl</code> and <code>kubectl</code>: nothing here is automated (see #156 for the tuppr proposal), and Tofu never touches the running OS.</p>
+<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by <a href="../explanation/tuppr.html">tuppr</a> from a merged pull request (see “Routine upgrades” below); the <code>talosctl</code> and <code>kubectl</code> steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.</p>
 <p>It is a sequence of hops, not one command. Talos only tests upgrades between adjacent minor releases, always from the latest patch of the current minor, and a Talos OS upgrade never upgrades Kubernetes; that is a separate step (<code>talosctl upgrade-k8s</code>).</p>
 <h2 id="read-this-first"><a class="header" href="#read-this-first">Read this first</a></h2>
 <ul>
@@ -194,6 +194,15 @@
 <li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing; tuppr’s first health check reads every node and would fail on a worker if that were wrong. Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>
 </ul>
+<h2 id="routine-upgrades-tuppr"><a class="header" href="#routine-upgrades-tuppr">Routine upgrades (tuppr)</a></h2>
+<p>A Talos or Kubernetes bump is a PR that changes <code>spec.talos.version</code> (<code>TalosUpgrade/cluster</code>) or <code>spec.kubernetes.version</code> (<code>KubernetesUpgrade/kubernetes</code>) in <code>apps/tuppr/overlays/prod/upgrades.yaml</code>. Merging it is the go-ahead: tuppr waits for the Saturday 10:00 America/New_York window and then rolls the nodes, with the health checks and alert silences described on its <a href="../explanation/tuppr.html">explanation page</a>. Before merging:</p>
+<ol>
+<li>Everything in “Read this first” below that is not about <code>talosctl</code> still applies: a fresh Velero backup <code>Completed</code>, <code>backupstoragelocation</code> <code>Available</code>, the prerequisites for the Kubernetes step, an etcd snapshot for a minor version.</li>
+<li>One minor at a time, from the latest patch of the current minor. A patch release of the current minor needs only the version field.</li>
+<li>For a Kubernetes bump, set <code>cluster.kubernetes_version</code> in <code>tofu/live/prod/env.hcl</code> in the same PR and apply <code>talos-cluster</code> only after the roll has finished.</li>
+<li>Say in the PR when the window is, and whether to expect the cluster to be busy then (every node drain is one to five minutes of downtime for the single-replica apps on it).</li>
+</ol>
+<p>After the roll: <code>kubectl get talosupgrade,kubernetesupgrade</code>, <code>talosctl health</code>, every Argo CD application <code>Synced</code>/<code>Healthy</code>, and delete a Failed <code>*-kopia-maintain-job</code> once the next one for that repository is <code>Complete</code> (see “What hops B to E taught us”).</p>
 <h2 id="the-path"><a class="header" href="#the-path">The path</a></h2>
 <div class="table-wrapper">
 <table>
@@ -286,7 +295,6 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
 <li><strong>A pod that was stuck on a dead dependency stays stuck.</strong> An <code>oauth2-proxy</code> that started while Keycloak was down exited and sat in backoff; deleting the pod restarted it at once.</li>
 <li>Garage was liveness-killed after each move to another node (the same I/O hang seen during backups); it recovers on its own.</li>
 <li>Mixed patch versions inside one minor are fine while a hop is in progress.</li>
-<li>Automating this is tracked in #156 (tuppr).</li>
 </ul>
 <h2 id="what-hops-b-to-e-taught-us-2026-12-18"><a class="header" href="#what-hops-b-to-e-taught-us-2026-12-18">What hops B to E taught us (2026-12-18)</a></h2>
 <p>With the guest agent in place and the disks grown, each node took 1 to 3 minutes: <code>kubectl drain</code>, <code>talosctl upgrade --image &lt;factory installer&gt; --wait</code> with the client that matches the version the node is running, wait for machine stage <code>running</code> and Ready, then check pods and Argo CD. A control plane takes about 2 minutes; a whole hop (six nodes) took 15 to 25 minutes. The same checks ran after every node and the batch stopped at the first anomaly: <code>talosctl health</code>, <code>etcd status</code> for control planes, no pod that is not Ready, all 20 Argo CD applications Synced and Healthy.</p>

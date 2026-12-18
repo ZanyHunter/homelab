@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-02352f7d.js";
+            window.path_to_searchindex_js = "../searchindex-ee7efbc4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-d15e3321.js"></script>
+        <script src="../toc-2235a2b9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -193,6 +193,7 @@
 <tr><td>ArgoCD</td><td><code>argocd.dev.thepugh.family</code></td><td>Keycloak OIDC, <code>platform-admins</code> group</td><td><a href="../explanation/sso-and-keycloak.html">SSO and Keycloak</a></td></tr>
 <tr><td>Keycloak</td><td><code>keycloak.dev.thepugh.family</code></td><td>Local admin account</td><td>Internal/VPN-only, permanently — never gets a public tunnel route</td></tr>
 <tr><td>Grafana</td><td><code>grafana.dev.thepugh.family</code></td><td>Keycloak OIDC, <code>platform-admins</code> group</td><td><a href="../explanation/observability.html">Observability</a></td></tr>
+<tr><td><a href="../explanation/tuppr.html">tuppr</a></td><td>none (no Ingress)</td><td>—</td><td>Talos/Kubernetes upgrade controller; <code>TalosUpgrade</code>/<code>KubernetesUpgrade</code> in <code>apps/tuppr/overlays/prod/upgrades.yaml</code></td></tr>
 <tr><td>sso-demo (<code>whoami</code>)</td><td><code>sso-demo.dev.thepugh.family</code></td><td>oauth2-proxy forward-auth</td><td>Living reference deployment, not a throwaway — the template for changedetection.io below</td></tr>
 </tbody>
 </table>

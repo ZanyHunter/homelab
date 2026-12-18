@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-02352f7d.js";
+            window.path_to_searchindex_js = "searchindex-ee7efbc4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d15e3321.js"></script>
+        <script src="toc-2235a2b9.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -677,7 +677,7 @@ done
 <p>Apply dev first and watch it for a day before touching prod; prod’s <code>terragrunt</code> commands are run by the operator only.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrade-talos-and-kubernetes"><a class="header" href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a></h1>
-<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the route for the next minors. It is run with <code>talosctl</code> and <code>kubectl</code>: nothing here is automated (see #156 for the tuppr proposal), and Tofu never touches the running OS.</p>
+<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by <a href="#automated-talos-and-kubernetes-upgrades-tuppr">tuppr</a> from a merged pull request (see “Routine upgrades” below); the <code>talosctl</code> and <code>kubectl</code> steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.</p>
 <p>It is a sequence of hops, not one command. Talos only tests upgrades between adjacent minor releases, always from the latest patch of the current minor, and a Talos OS upgrade never upgrades Kubernetes; that is a separate step (<code>talosctl upgrade-k8s</code>).</p>
 <h2 id="read-this-first"><a class="header" href="#read-this-first">Read this first</a></h2>
 <ul>
@@ -689,6 +689,15 @@ done
 <li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing; tuppr’s first health check reads every node and would fail on a worker if that were wrong. Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>
 </ul>
+<h2 id="routine-upgrades-tuppr"><a class="header" href="#routine-upgrades-tuppr">Routine upgrades (tuppr)</a></h2>
+<p>A Talos or Kubernetes bump is a PR that changes <code>spec.talos.version</code> (<code>TalosUpgrade/cluster</code>) or <code>spec.kubernetes.version</code> (<code>KubernetesUpgrade/kubernetes</code>) in <code>apps/tuppr/overlays/prod/upgrades.yaml</code>. Merging it is the go-ahead: tuppr waits for the Saturday 10:00 America/New_York window and then rolls the nodes, with the health checks and alert silences described on its <a href="#automated-talos-and-kubernetes-upgrades-tuppr">explanation page</a>. Before merging:</p>
+<ol>
+<li>Everything in “Read this first” below that is not about <code>talosctl</code> still applies: a fresh Velero backup <code>Completed</code>, <code>backupstoragelocation</code> <code>Available</code>, the prerequisites for the Kubernetes step, an etcd snapshot for a minor version.</li>
+<li>One minor at a time, from the latest patch of the current minor. A patch release of the current minor needs only the version field.</li>
+<li>For a Kubernetes bump, set <code>cluster.kubernetes_version</code> in <code>tofu/live/prod/env.hcl</code> in the same PR and apply <code>talos-cluster</code> only after the roll has finished.</li>
+<li>Say in the PR when the window is, and whether to expect the cluster to be busy then (every node drain is one to five minutes of downtime for the single-replica apps on it).</li>
+</ol>
+<p>After the roll: <code>kubectl get talosupgrade,kubernetesupgrade</code>, <code>talosctl health</code>, every Argo CD application <code>Synced</code>/<code>Healthy</code>, and delete a Failed <code>*-kopia-maintain-job</code> once the next one for that repository is <code>Complete</code> (see “What hops B to E taught us”).</p>
 <h2 id="the-path"><a class="header" href="#the-path">The path</a></h2>
 <div class="table-wrapper">
 <table>
@@ -781,7 +790,6 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
 <li><strong>A pod that was stuck on a dead dependency stays stuck.</strong> An <code>oauth2-proxy</code> that started while Keycloak was down exited and sat in backoff; deleting the pod restarted it at once.</li>
 <li>Garage was liveness-killed after each move to another node (the same I/O hang seen during backups); it recovers on its own.</li>
 <li>Mixed patch versions inside one minor are fine while a hop is in progress.</li>
-<li>Automating this is tracked in #156 (tuppr).</li>
 </ul>
 <h2 id="what-hops-b-to-e-taught-us-2026-12-18"><a class="header" href="#what-hops-b-to-e-taught-us-2026-12-18">What hops B to E taught us (2026-12-18)</a></h2>
 <p>With the guest agent in place and the disks grown, each node took 1 to 3 minutes: <code>kubectl drain</code>, <code>talosctl upgrade --image &lt;factory installer&gt; --wait</code> with the client that matches the version the node is running, wait for machine stage <code>running</code> and Ready, then check pods and Argo CD. A control plane takes about 2 minutes; a whole hop (six nodes) took 15 to 25 minutes. The same checks ran after every node and the batch stopped at the first anomaly: <code>talosctl health</code>, <code>etcd status</code> for control planes, no pod that is not Ready, all 20 Argo CD applications Synced and Healthy.</p>
@@ -932,6 +940,7 @@ umount /mnt/test
 <tr><td>ArgoCD</td><td><code>argocd.dev.thepugh.family</code></td><td>Keycloak OIDC, <code>platform-admins</code> group</td><td><a href="#single-sign-on-keycloak">SSO and Keycloak</a></td></tr>
 <tr><td>Keycloak</td><td><code>keycloak.dev.thepugh.family</code></td><td>Local admin account</td><td>Internal/VPN-only, permanently — never gets a public tunnel route</td></tr>
 <tr><td>Grafana</td><td><code>grafana.dev.thepugh.family</code></td><td>Keycloak OIDC, <code>platform-admins</code> group</td><td><a href="#observability">Observability</a></td></tr>
+<tr><td><a href="#automated-talos-and-kubernetes-upgrades-tuppr">tuppr</a></td><td>none (no Ingress)</td><td>—</td><td>Talos/Kubernetes upgrade controller; <code>TalosUpgrade</code>/<code>KubernetesUpgrade</code> in <code>apps/tuppr/overlays/prod/upgrades.yaml</code></td></tr>
 <tr><td>sso-demo (<code>whoami</code>)</td><td><code>sso-demo.dev.thepugh.family</code></td><td>oauth2-proxy forward-auth</td><td>Living reference deployment, not a throwaway — the template for changedetection.io below</td></tr>
 </tbody>
 </table>
@@ -1354,6 +1363,7 @@ data:
 <h3 id="why-cert-managervelero-dont-get-a-servicemonitor"><a class="header" href="#why-cert-managervelero-dont-get-a-servicemonitor">Why cert-manager/Velero don’t get a <code>ServiceMonitor</code></a></h3>
 <p>The obvious way to add a new scrape target to a Prometheus-Operator-managed Prometheus is a <code>ServiceMonitor</code> custom resource. That would mean creating one in <code>core-addons</code> (for cert-manager) and <code>backup</code> (for Velero) — but a <code>ServiceMonitor</code> needs the Prometheus Operator’s CRDs to already exist, and <code>core-addons</code>/<code>backup</code> apply <em>before</em> <code>observability</code> in the Terragrunt DAG. That’s a real ordering conflict, not a cosmetic one.</p>
 <p>Instead, both cert-manager and Velero already expose Prometheus-annotation-style metrics (<code>prometheus.io/scrape</code>/<code>.../port</code>/<code>.../path</code> pod annotations) by default in their own charts — no values change needed on their side. <code>tofu/modules/observability/main.tf</code> picks those up via <code>prometheus.prometheusSpec.additionalScrapeConfigs</code>, a plain scrape-config addition rendered by the <em>same</em> <code>helm_release</code> as the Prometheus Operator CRDs themselves — no separate custom resource, no ordering risk. The two new alert rules above use the same reasoning: <code>additionalPrometheusRulesMap</code> is rendered by that same <code>helm_release</code>, unlike a standalone <code>PrometheusRule</code>.</p>
+<p>tuppr (the Talos/Kubernetes upgrade controller, <code>apps/tuppr/</code>) is the exception and ships a real <code>ServiceMonitor</code> and <code>PrometheusRule</code>: it is GitOps-managed, so on a live cluster Argo CD syncs it long after the Prometheus Operator CRDs exist (on a from-scratch apply its sync retries until they do). Both carry <code>release: kube-prometheus-stack</code>, the label this Prometheus selects on, and <code>allow-scrape-targets-egress</code> above lets Prometheus reach it on 8081. See <a href="#automated-talos-and-kubernetes-upgrades-tuppr">Automated Talos and Kubernetes Upgrades</a>.</p>
 <h3 id="talos-control-plane-taint"><a class="header" href="#talos-control-plane-taint">Talos control-plane taint</a></h3>
 <p>Talos control-plane nodes carry a <code>NoSchedule</code> taint, and neither the node-exporter subchart nor the Alloy chart tolerate it by default — without an explicit toleration, both DaemonSets would silently skip 3 of this cluster’s 6 nodes. <code>tofu/modules/observability/main.tf</code> adds a blanket <code>{ operator = "Exists", effect = "NoSchedule" }</code> toleration to both.</p>
 <h3 id="kube-proxyschedulercontroller-manager-scrape-targets"><a class="header" href="#kube-proxyschedulercontroller-manager-scrape-targets">kube-proxy/scheduler/controller-manager scrape targets</a></h3>
@@ -1410,6 +1420,82 @@ velero schedule get
 <h2 id="restoring-into-a-fresh-cluster-2"><a class="header" href="#restoring-into-a-fresh-cluster-2">Restoring into a fresh cluster</a></h2>
 <p>Since Velero’s own <code>BackupStorageLocation</code> points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (<code>terragrunt run --all apply</code> after <code>terragrunt run --all destroy</code>, or onto new hardware) that reconnects to the <em>same</em> NFS export will have a working, populated <code>BackupStorageLocation</code> again as soon as <code>helm_release.velero</code> applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply.</p>
 <p>For the actual restore commands (and the real backup → delete → restore round-trip this was verified against), see the <a href="#restore-from-a-backup">Restore From a Backup</a> guide.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="automated-talos-and-kubernetes-upgrades-tuppr"><a class="header" href="#automated-talos-and-kubernetes-upgrades-tuppr">Automated Talos and Kubernetes Upgrades (tuppr)</a></h1>
+<p><a href="https://tuppr.home-operations.com">tuppr</a> (home-operations, AGPL-3.0, pre-1.0) is a controller that rolls Talos and Kubernetes upgrades from custom resources, so a version bump is a pull request instead of a <code>talosctl</code> session (#156). It lives in <code>apps/tuppr/</code> and is synced by Argo CD like any other app. The manual route in <a href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a> stays as the break-glass path: tuppr cannot help when the API server is down.</p>
+<h2 id="what-a-version-bump-does"><a class="header" href="#what-a-version-bump-does">What a version bump does</a></h2>
+<p>The two upgrade resources are in <code>apps/tuppr/overlays/prod/upgrades.yaml</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Resource</th><th>Field</th><th>Rolls</th></tr>
+</thead>
+<tbody>
+<tr><td><code>TalosUpgrade/cluster</code></td><td><code>spec.talos.version</code></td><td>every node, one at a time, control planes always alone</td></tr>
+<tr><td><code>KubernetesUpgrade/kubernetes</code></td><td><code>spec.kubernetes.version</code></td><td>the control plane and kubelets (<code>talosctl upgrade-k8s</code>), no reboot</td></tr>
+</tbody>
+</table>
+</div>
+<p>Both hold the version the nodes run now, so merging tuppr itself changes nothing. <strong>Merging a PR that changes either version is the go-ahead</strong>: Argo CD applies it within minutes, tuppr waits for the maintenance window (Saturday 10:00 America/New_York, four hours, in the same file), then health-checks, silences the expected alerts and upgrades node by node. Never put one of those two version fields into an unrelated PR, and do not merge such a PR without the operator’s go-ahead.</p>
+<p>Per node tuppr health-checks, drains (<code>waitForVolumeDetach: true</code> waits for the Ceph RBD volumes to detach before the reboot), runs <code>talosctl upgrade --image …</code> in a Job, waits for the node to come back <code>Ready</code> on the new version, and only then takes the next node. A <code>TalosUpgrade</code> and a <code>KubernetesUpgrade</code> never run at the same time: the second waits in <code>Pending</code>.</p>
+<h3 id="what-tuppr-does-not-do-for-you"><a class="header" href="#what-tuppr-does-not-do-for-you">What tuppr does not do for you</a></h3>
+<ul>
+<li><strong>It does not take backups or etcd snapshots.</strong> Before merging a bump: a fresh Velero backup <code>Completed</code> (the health checks only refuse to start while one is running), and for a minor version an etcd snapshot (<code>talosctl -n &lt;cp&gt; etcd snapshot</code>) copied off this machine.</li>
+<li><strong>It does not know about the add-on prerequisites</strong> in the guide’s “Prerequisites per Kubernetes step” table (cert-manager, Argo CD). Check them before bumping <code>KubernetesUpgrade</code>.</li>
+<li><strong>It does not update Tofu.</strong> After a Kubernetes upgrade, set <code>cluster.kubernetes_version</code> in <code>tofu/live/prod/env.hcl</code> to the new version (the same PR can do it, but do not <code>terragrunt apply</code> <code>talos-cluster</code> until the roll has finished, or the apply pushes the new component images before the nodes are ready for them).</li>
+<li><strong>The first sentence of the guide still applies: one minor at a time.</strong> The admission webhook rejects a Talos target the nodes cannot be upgraded to directly, and a Talos release that does not support the Kubernetes version the nodes run, but only for Talos releases its own table knows (the webhook warns when the target is newer than the controller). Read the release notes of the controller itself when you bump <code>apps/tuppr</code> across a Talos minor.</li>
+</ul>
+<h2 id="moving-parts"><a class="header" href="#moving-parts">Moving parts</a></h2>
+<pre><code class="language-text">PR bumps a version
+  -&gt; Argo CD syncs apps/tuppr
+  -&gt; TalosUpgrade / KubernetesUpgrade
+  -&gt; tuppr controller  --silence--&gt;  Alertmanager
+                       --Job (talosctl)--&gt;  Talos API :50000 on each node
+                                            (os:admin certificate from the talos.dev ServiceAccount)
+</code></pre>
+<ul>
+<li><strong>Namespace <code>tuppr</code></strong> (<code>restricted</code> PSA, default-deny NetworkPolicies). The directory name is the namespace name and the namespace is the trust boundary: the control-plane machine config (<code>tofu/modules/talos-cluster/control-plane.yaml.tftpl</code>) lets <code>talos.dev</code> <code>ServiceAccount</code> objects in <strong>this namespace only</strong> obtain an <code>os:admin</code> Talos API certificate. Anything that can create such an object there, or read its <code>tuppr-talosconfig</code> Secret, can wipe nodes. Nothing else may run in <code>tuppr</code>.</li>
+<li><strong>The credential.</strong> The chart creates <code>ServiceAccount/tuppr-talosconfig</code> (<code>talos.dev/v1alpha1</code>); a control plane turns it into the Secret the controller and the upgrade Jobs mount. The feature is enabled on control planes only (Talos rejects it on workers); every node’s API accepts a certificate the Talos CA signed.</li>
+<li><strong>Controller RBAC is narrowed.</strong> The chart default lets the controller read every resource in the cluster, Secrets included. <code>rbac.healthCheckRules</code> in <code>chart-values.yaml</code> limits that to what the health checks read: Velero backup locations and backups, and Argo CD applications.</li>
+<li><strong>Webhook.</strong> <code>ValidatingWebhookConfiguration/tuppr-validating-webhook</code> (fail closed) checks <code>TalosUpgrade</code>/<code>KubernetesUpgrade</code> on create and update. The controller creates and rotates the webhook certificate itself and patches the CA bundle into the webhook configuration; there is no cert-manager involvement. While the controller is down the two resources cannot be edited, which blocks a bump PR from syncing, never a running upgrade.</li>
+<li><strong>Health checks</strong> (CEL, evaluated before each node): on top of tuppr’s built-in gate (node <code>Ready</code>, Talos <code>MachineStatus</code> running, etcd one voting member per control plane with no errors), Velero’s default backup location is <code>Available</code>, no Velero backup is running, and every Argo CD application is <code>Healthy</code>. A failing check never fails the run, it parks it in <code>HealthChecking</code> until the check passes, so a permanently unhealthy application blocks upgrades and shows as a run stuck in <code>HealthChecking</code> (the chart’s <code>TalosUpgradeStuck</code> alert fires after an hour). A bump merged on a Monday sits in phase <code>MaintenanceWindow</code> until Saturday (<code>kubectl get talosupgrade</code> shows it, no alert fires for that wait); a run outside its window does not touch a node, so the first time tuppr reads every node is when the window opens.</li>
+<li><strong>Silences.</strong> The controller holds an Alertmanager silence (<code>kube-prometheus-stack-alertmanager</code>, 25-minute lease re-extended while the run is active, capped at <code>maxDuration: 90m</code>) for the alerts that fire during every node reboot here: the pod/replica/rollout alerts seen during the 2026-12-18 node rolls plus node and target down. The list is in <code>upgrades.yaml</code>. Once a run ends the silence expires after a five-minute tail, and a run that stays active past <code>maxDuration</code> stops extending it, so a real failure pages normally.</li>
+<li><strong>Monitoring.</strong> <code>ServiceMonitor</code> and <code>PrometheusRule</code> from the chart (labelled <code>release: kube-prometheus-stack</code> so this Prometheus selects them) give <code>TalosUpgradeFailed</code>, <code>*Stuck</code>, <code>TupprUpgradeBlocked</code> and <code>TupprOperatorAbsent</code>. They need the Prometheus Operator CRDs, which <code>observability</code> installs; on a from-scratch apply Argo CD retries the sync until they exist.</li>
+<li><strong>Image.</strong> The controller image is pinned by digest, which the chart’s release pipeline fills in. The Job image (<code>ghcr.io/siderolabs/talosctl</code>) is auto-detected by the controller.</li>
+</ul>
+<h2 id="where-this-differs-from-the-plan-in-156"><a class="header" href="#where-this-differs-from-the-plan-in-156">Where this differs from the plan in #156</a></h2>
+<ul>
+<li><strong><code>machine.install.image</code> is not set.</strong> The nodes’ machine config still names <code>ghcr.io/siderolabs/installer:v1.10.0</code>, and <code>talosctl upgrade --image</code> does not change it. tuppr does not need it changed: when the install image is the generic installer it reads the node’s runtime schematic (the <code>ExtensionStatus</code> entry, <code>ce4c9805…</code>) and builds <code>factory.talos.dev/nocloud-installer/ce4c9805…:&lt;version&gt;</code> itself (<code>buildTalosUpgradeImage</code> in tuppr’s <code>internal/controller/talosupgrade/upgrade.go</code>). The Job’s <code>--image</code> argument shows the image it used (<code>kubectl -n tuppr get job -o yaml</code>). Reconciling <code>install.image</code> and the stale Tofu schematic (<code>3d045caf…</code>, with <code>nut-client</code>) stays on the list in the guide’s “After the last hop”.</li>
+<li><strong>Control planes only</strong> for <code>kubernetesTalosAPIAccess</code>: tuppr’s requirements page says every node, Talos 1.14.8 answers <code>can only be enabled on control plane machines</code> on a worker.</li>
+<li><strong>Namespace <code>tuppr</code>, not <code>system-upgrade</code></strong>, because this repo’s app directory name is its namespace.</li>
+</ul>
+<h2 id="re-rendering-the-chart"><a class="header" href="#re-rendering-the-chart">Re-rendering the chart</a></h2>
+<p>The chart is a pinned <code>helm template</code> render committed as static YAML (<code>apps/tuppr/base/tuppr.yaml</code>, CRDs in <code>crds.yaml</code>), the same choice as <a href="#the-chart-rendered-once-committed-as-static-yaml">Immich</a>. To move to a new chart version, from <code>apps/tuppr/base/</code>:</p>
+<pre><code class="language-bash">V=0.5.17   # chart version; appVersion is the controller image tag
+helm show crds oci://ghcr.io/home-operations/charts/tuppr --version $V | sed '/^Pulled: /d;/^Digest: /d' &gt; crds.yaml
+{ sed -n '1,5p' tuppr.yaml
+  helm template tuppr oci://ghcr.io/home-operations/charts/tuppr --version $V --namespace tuppr -f chart-values.yaml | sed '/^Pulled: /d;/^Digest: /d'
+} &gt; tuppr.yaml.new &amp;&amp; mv tuppr.yaml.new tuppr.yaml
+$EDITOR tuppr.yaml   # the version in the header comment
+git diff --stat . &amp;&amp; kubectl kustomize ../overlays/prod &gt; /dev/null
+</code></pre>
+<p>Read the chart’s and the release’s notes first, diff the CRDs (a schema change can invalidate the two resources in <code>upgrades.yaml</code>), and check that <code>rbac.healthCheckRules</code> still covers what the CRs’ health checks read. <code>TalosUpgrade</code>’s CRD is about 380 KB, over the size a client-side apply can annotate, so <code>kustomization.yaml</code> marks both CRDs <code>ServerSideApply=true</code>.</p>
+<h2 id="operating-it"><a class="header" href="#operating-it">Operating it</a></h2>
+<pre><code class="language-bash">kubectl get talosupgrade,kubernetesupgrade                     # phase, current node
+kubectl describe talosupgrade cluster                          # events, failing health checks
+kubectl -n tuppr logs deploy/tuppr -f
+kubectl -n tuppr get jobs,pods
+kubectl annotate talosupgrade cluster tuppr.home-operations.com/suspend="true"   # pause; "suspend-" resumes
+kubectl annotate talosupgrade cluster tuppr.home-operations.com/reset="$(date)"  # retry a Failed run
+kubectl -n tuppr scale deploy/tuppr --replicas=0               # emergency stop (Argo CD will scale it back: pause the app first)
+</code></pre>
+<p>Argo CD self-heals the two resources’ specs, so a change to <code>spec</code> made with <code>kubectl</code> is reverted within seconds; change them in git. The <code>suspend</code> and <code>reset</code> annotations are not in git and survive.</p>
+<p>A failed run is terminal (<code>Failed</code>) until reset or until <code>spec</code> changes. A node that does not come back is the same situation as in the manual runbook: <code>talosctl -n &lt;ip&gt; rollback</code>, and the guide’s “Rollback” section.</p>
+<h2 id="verification-record"><a class="header" href="#verification-record">Verification record</a></h2>
+<p>Filled in as the pieces were proven on the live cluster.</p>
+<ul>
+<li>Control-plane config (<code>talosctl apply-config --dry-run</code>, 2026-12-18): applies without a reboot on all three control planes; rejected on a worker.</li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="public-ingress-via-cloudflare-tunnel"><a class="header" href="#public-ingress-via-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a></h1>
 <p><strong>Only prod is meant to be publicly exposed, long-term.</strong> <a href="#immich">Immich</a> proved this whole mechanism live in dev — a real Cloudflare Tunnel, <code>cloudflared</code> registering healthy connections, real end-to-end OAuth logins — but that exposure was always temporary, gated by <code>public_ingress_enabled</code> in <code>env.hcl</code> and now switched back off (<code>false</code> for dev, <code>true</code> for prod). Two real gotchas were found live before it came back down (see below), both fixed and both worth knowing before prod ever repeats this. The module code (<code>tofu/modules/core-addons/main.tf</code>) is unchanged either way, only <code>env.hcl</code> values differ per environment — see the <a href="#expose-an-app-publicly">Expose an App Publicly</a> guide for the ready-to-execute runbook.</p>

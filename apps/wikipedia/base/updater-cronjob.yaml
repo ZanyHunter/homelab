@@ -64,7 +64,7 @@ spec:
           initContainers:
             - &sync
               name: sync-wikiquote
-              image: curlimages/curl:8.11.1
+              image: curlimages/curl:8.24.0
               command: ["sh", "/scripts/sync-one.sh", "wikiquote", "wikiquote_en_all_maxi"]
               securityContext:
                 allowPrivilegeEscalation: false
@@ -136,7 +136,7 @@ spec:
               name: reindex-wikipedia
           containers:
             - name: done
-              image: curlimages/curl:8.11.1
+              image: curlimages/curl:8.24.0
               command: ["true"]
               securityContext:
                 allowPrivilegeEscalation: false

@@ -179,6 +179,9 @@ resource "kubernetes_deployment_v1" "garage" {
           run_as_user     = 1000
           run_as_group    = 1000
           fs_group        = 1000
+          # Default (Always) makes the kubelet chown every object on the NFS data
+          # volume at each pod start, stalling it in ContainerCreating for 30+ min.
+          fs_group_change_policy = "OnRootMismatch"
           seccomp_profile {
             type = "RuntimeDefault"
           }

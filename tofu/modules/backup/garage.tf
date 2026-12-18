@@ -224,15 +224,17 @@ resource "kubernetes_deployment_v1" "garage" {
             timeout_seconds   = 5
             failure_threshold = 6
           }
+          # A kill cannot unwedge a stalled RBD volume, and a start during a stall
+          # crashes opening the SQLite DB. 30 min outlasts the longest stall seen (#165).
           liveness_probe {
             http_get {
               path = "/health"
               port = "admin"
             }
             initial_delay_seconds = 30
-            period_seconds        = 20
+            period_seconds        = 30
             timeout_seconds       = 5
-            failure_threshold     = 6
+            failure_threshold     = 60
           }
 
           resources {

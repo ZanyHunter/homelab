@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e40ae08e.js";
+            window.path_to_searchindex_js = "../searchindex-d225022e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4244ec07.js"></script>
+        <script src="../toc-d15e3321.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -190,7 +190,7 @@
 <p><input disabled="" type="checkbox"> <strong>WAF / rate-limiting</strong> — already covered, no action needed. Cloudflare’s edge provides both for free on every hostname routed through the existing Tunnel, before traffic ever reaches the cluster (see <a href="../explanation/public-ingress.html#why-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a>). The only way to lose this is exposing an app some other way (a direct port-forward) instead of through the Tunnel — don’t do that.</p>
 </li>
 <li>
-<p><input disabled="" type="checkbox"> <strong>NetworkPolicies reviewed for this specific app</strong>, not just “a default-deny policy exists somewhere.” The base default-deny trio (<a href="../explanation/network-policies.html#the-base-pattern">NetworkPolicies and Pod Security Admission</a>) already applies to every managed namespace, but confirm for <em>this</em> app:</p>
+<p><input disabled="" type="checkbox"> <strong>NetworkPolicies reviewed for this specific app</strong>, not just “a default-deny policy exists somewhere.” Caveat: the cluster’s CNI is plain Flannel, which does not enforce NetworkPolicy, and ingress-nginx’s default-deny egress would block its own API access if it were enforced, so these policies are probably not doing anything today. That is inferred, not proven: before treating segmentation as a control for a public app, confirm enforcement with a throwaway pod in a default-deny namespace trying to reach another namespace. The base default-deny trio (<a href="../explanation/network-policies.html#the-base-pattern">NetworkPolicies and Pod Security Admission</a>) already applies to every managed namespace, but confirm for <em>this</em> app:</p>
 <ul>
 <li>Its ingress allow rule scopes to the <code>ingress-nginx</code> namespace only, not a broader source — <code>kubectl get networkpolicy -n &lt;app&gt; -o yaml</code> should show an <code>allow-*-ingress</code>-style rule with a <code>namespaceSelector</code> matching <code>ingress-nginx</code>’s <code>kubernetes.io/metadata.name</code> label, not an <code>ipBlock</code> or an unscoped rule.</li>
 <li>Its egress rules are no broader than what it actually needs (its own database, NFS, Keycloak, DNS, outbound internet if the app itself calls out) — nothing granting it reach into another app’s namespace.</li>

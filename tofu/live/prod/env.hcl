@@ -22,7 +22,7 @@ locals {
     talos_version   = "v1.12.0"
     proxmox_cluster = "homelab" # same 3 physical Proxmox nodes as dev (unresolved question from #21: shared hardware capacity)
     # Must equal the live Kubernetes version; update it right after every `talosctl upgrade-k8s`.
-    kubernetes_version = "1.33.0"
+    kubernetes_version = "1.36.8"
   }
 
   # Mirrors dev's node_resources shape/values for consistency — see dev's

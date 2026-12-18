@@ -17,7 +17,7 @@ It is a sequence of hops, not one command. Talos only tests upgrades between adj
 
 | Hop | Talos | Then Kubernetes (`upgrade-k8s`) | What changes for this cluster |
 |---|---|---|---|
-| A | 1.10.0 -> **1.10.9** | stay on 1.33.0 (optional 1.33.13) | Latest patch of the current minor. Also the cheap hop to introduce the factory installer. |
+| A | 1.10.0 -> **1.10.9** | stay on 1.33.0 (optional 1.33.13) | **Done 2026-12-18** on all six nodes (see "What hop A taught us" below). Also introduced the factory installer. |
 | B | 1.10.9 -> **1.11.6** | 1.33 -> **1.34.13** | etcd 3.5 -> 3.6 (an etcd downgrade API exists from here); image references must carry a tag. |
 | C | 1.11.6 -> **1.12.12** | 1.34 -> **1.35.12** | stricter default sysctls (check `talosctl get kernelparamstatus`), tighter API-server ciphers, persistent logs in `/var/log`. |
 | D | 1.12.12 -> **1.13.13** | 1.35 -> **1.36.8** (see prerequisites) | manifests applied server-side with pruning; client-side drain in `upgrade`; TLS 1.3 minimum for the Talos API. |
@@ -47,7 +47,7 @@ Apply the add-on PRs (`core-addons` stages) before the Kubernetes steps that nee
    export CP1=192.168.160.3 CP2=192.168.160.4 CP3=192.168.160.5   # k8s-ctrl-00/01/02
    export W1=192.168.160.6 W2=192.168.160.7 W3=192.168.160.8      # k8s-node-00/01/02
    ```
-4. **Choose the installer image (decision).** The nodes are vanilla Talos: no extensions are installed. The Tofu schematic (`3d045caf4505d55d9963b6b10a61e4b5a3250833d17085f4d0479e3d0221822d`) lists `nut-client` and `qemu-guest-agent`, which nothing here configures. Using it would install two idle services for the first time in the middle of an OS upgrade. Recommended: the **vanilla factory schematic** `376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba`, then remove the unused extensions from the Tofu schematic afterwards so the repo matches. Either way the installer must come from the Image Factory, not `ghcr.io/siderolabs/installer` (not published from 1.14). Checked 2026-12-17: `factory.talos.dev/nocloud-installer/<schematic-id>:<version>` resolves for v1.10.9, v1.11.6, v1.12.12, v1.13.13 and v1.14.8 with both schematics (`metal-installer`, the form the 1.14 docs show, resolves too), so one form works for every hop. Re-check before each hop, because the factory builds on demand and the first request can take minutes: `docker buildx imagetools inspect factory.talos.dev/nocloud-installer/<id>:v1.11.6`. After the first hop `talosctl -n $CP1 get extensions` shows the schematic.
+4. **Installer image (decided 2026-12-18).** The nodes now run the **qemu-guest-agent-only** schematic `ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515` (registered with `POST https://factory.talos.dev/schematics`; its `nocloud-installer` image exists for v1.10.9 and v1.11.6, re-check for later hops). The Tofu schematic (`3d045caf…`, `nut-client` + `qemu-guest-agent`) is stale: `nut-client` was dropped because it needs an `ExtensionServiceConfig`, and the Tofu change to match (ISO replacement, `install.image`) is still to do. Extension services that are not up block Talos' boot sequence (see below), so never add an extension without its prerequisite. Either way the installer must come from the Image Factory, not `ghcr.io/siderolabs/installer` (not published from 1.14). Checked 2026-12-17: `factory.talos.dev/nocloud-installer/<schematic-id>:<version>` resolves for v1.10.9, v1.11.6, v1.12.12, v1.13.13 and v1.14.8 with both schematics (`metal-installer`, the form the 1.14 docs show, resolves too), so one form works for every hop. Re-check before each hop, because the factory builds on demand and the first request can take minutes: `docker buildx imagetools inspect factory.talos.dev/nocloud-installer/<id>:v1.11.6`. After the first hop `talosctl -n $CP1 get extensions` shows the schematic.
 
 ## Per hop
 
@@ -60,14 +60,16 @@ talosctl -n $CP1 etcd members
 talosctl -n $CP1 etcd snapshot ~/etcd-prod-$(date +%F)-pre-hop-X.db      # copy it off this machine
 talosctl -n $CP1,$CP2,$CP3,$W1,$W2,$W3 version
 talosctl -n $CP1 get machineconfig -o yaml > ~/mc-pre-hop-X.yaml          # holds secrets: keep it private, never commit
-talosctl -n $CP1,$CP2,$CP3,$W1,$W2,$W3 df                                  # image pulls need room on the 20 GB disks
+for n in k8s-ctrl-00 k8s-ctrl-01 k8s-ctrl-02 k8s-node-00 k8s-node-01 k8s-node-02; do   # there is no `talosctl df` in 1.10
+  kubectl get --raw /api/v1/nodes/$n/proxy/stats/summary | jq -r '"'$n' avail GiB: \(.node.fs.availableBytes/1073741824)"'
+done   # every node that may receive a drained node's pods needs about 12 GiB free; each new minor adds images
 kubectl get nodes -o wide
 kubectl get pods -A | grep -vE 'Running|Completed'                         # note anything already broken
 kubectl get backupstoragelocation -n velero
 velero backup get | head -5                                                # newest daily backup Completed within 24h
 ```
 
-Pre-existing noise to expect until their own fixes land: `gluetun-qbittorrent` (Init crash loop) and `bazarr` (CrashLoopBackOff).
+Pre-existing noise to expect until their own fixes land: `gluetun-qbittorrent` (Init crash loop) and `bazarr` (CrashLoopBackOff). The arr stack is currently scaled to 0, so neither shows.
 
 ### 2. Upgrade the nodes, one at a time
 
@@ -100,6 +102,19 @@ It patches each control plane's component images, the kube-proxy DaemonSet and e
 2. `talosctl health`, `etcd status`, `kubectl get pods -A`, `kubectl get applications -n argocd` (all Synced/Healthy at the current revision), the pod/application snapshot you took before the first hop, and a login to Argo CD, Grafana and one public app.
 3. After the first Kubernetes step: `kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis` (today only core `Endpoints` v1 shows up, which is not removed).
 4. After hop B, confirm etcd 3.6.x on all three control planes (`talosctl -n $CP1,$CP2,$CP3 etcd status`). After hop E confirm etcd 3.7.x and that Prometheus still scrapes etcd (port 2383 vs 2381).
+
+## What hop A taught us (2026-12-18)
+
+Hop A took all six nodes from 1.10.0 to 1.10.9 with the `ce4c9805…` schematic. When nothing blocks, a drain plus upgrade plus reboot is 1 to 2 minutes per node. Things that cost time, so you do not repeat them:
+
+- **An extension service that is not up holds the whole boot.** Talos' `startAllServices` waits for every extension service to be up. `ext-qemu-guest-agent` waits for `/dev/virtio-ports/org.qemu.guest_agent.0` and `ext-nut-client` waits for an `ExtensionServiceConfig`; either one leaves the node at machine stage `booting` while Kubernetes looks fine. Symptoms: `talosctl upgrade --wait` hangs to its timeout, `talosctl health` fails with "nodes are not running: booting", and the `talos-cluster` plan fails on its `talos_cluster_health` data source. Check `talosctl get machinestatus` (stage must be `running`) after every node.
+- **The guest-agent device needs the VM restarted by Proxmox, not Talos.** It is added when QEMU starts, so a kexec reboot never adds it. It is now in Tofu (`agent` block). Order per node: drain, targeted `terragrunt apply` of that VM (the provider stops and starts it), wait for the node to be Ready, then `talosctl upgrade` to the extension image, then uncordon. Never a plain `terragrunt apply`: it restarts all VMs at once.
+- **Root disks were too small.** Draining the busiest node onto one with about 6 GiB free hit kubelet `EvictionThresholdMet`, a `DiskPressure` taint and `ImagePullBackOff` ("failed to prepare extraction snapshot"); Keycloak and the databases were down about 8 minutes. Recovery was to uncordon the drained node and delete the stuck pods so they went back to a node with their images cached. The disks are now 40 GB (`node_resources.<role>.disk_gb`). A disk grow is online, but on Talos 1.10 `/var` only grows into it at the next reboot (an upgrade reboot counts).
+- **Leftover `Failed` pods after a node shutdown.** The kubelet marks pods "terminated in response to imminent node shutdown" and the controllers replace them, but the dead copies stay. Delete them: `kubectl delete pods -A --field-selector=status.phase=Failed`.
+- **A pod that was stuck on a dead dependency stays stuck.** An `oauth2-proxy` that started while Keycloak was down exited and sat in backoff; deleting the pod restarted it at once.
+- Garage was liveness-killed after each move to another node (the same I/O hang seen during backups); it recovers on its own.
+- Mixed patch versions inside one minor are fine while a hop is in progress.
+- Automating this is tracked in #156 (tuppr).
 
 ## Rollback
 

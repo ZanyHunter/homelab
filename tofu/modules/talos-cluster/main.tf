@@ -142,9 +142,17 @@ resource "proxmox_virtual_environment_vm" "nodes" {
   node_name = each.value.proxmox_node
   on_boot   = true
   vm_id     = each.value.vm_id
-  # agent {
-  #   enabled = true
-  # }
+  # The qemu-guest-agent system extension waits for this virtio device, and
+  # Talos holds the whole boot sequence until every extension service is up.
+  # wait_for_ip is off because the addresses are static (cloud-init) and the
+  # provider would otherwise wait up to the agent timeout on every refresh
+  # while a node has no agent running.
+  agent {
+    enabled = true
+    wait_for_ip {
+      disabled = true
+    }
+  }
   cdrom {
     file_id = proxmox_virtual_environment_download_file.iso[each.value.proxmox_node].id
   }

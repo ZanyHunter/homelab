@@ -52,11 +52,11 @@ locals {
     csi_driver_nfs        = "4.13.6"
     ceph_csi_rbd          = "3.18.2"
     minio                 = "5.4.0"
-    velero                = "12.2.5"
+    velero                = "12.2.6"
     keycloak              = "7.4.0"
     oauth2_proxy          = "10.7.4"
     kube_prometheus_stack = "96.2.1"
-    loki                  = "22.1.0"
+    loki                  = "22.1.1"
     alloy                 = "1.17.0"
     external_secrets      = "2.15.0"
   }

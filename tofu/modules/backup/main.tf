@@ -152,7 +152,7 @@ resource "kubernetes_secret" "velero_minio_credentials" {
 
 resource "helm_release" "velero" {
   name       = "velero"
-  repository = "https://vmware-tanzu.github.io/helm-charts/"
+  repository = "https://velero-io.github.io/helm-chart/"
   chart      = "velero"
   version    = var.chart_versions.velero
   namespace  = kubernetes_namespace.velero.metadata[0].name

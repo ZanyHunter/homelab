@@ -8,6 +8,16 @@ machine:
   nodeLabels:
     topology.kubernetes.io/region: ${cluster_name}
     topology.kubernetes.io/zone: ${node_name}
+  features:
+    # The tuppr namespace (apps/tuppr). os:admin lets any pod that can create a
+    # talos.dev ServiceAccount there manage every node. Talos rejects this
+    # feature on workers; their API accepts the certificate a control plane mints.
+    kubernetesTalosAPIAccess:
+      enabled: true
+      allowedRoles:
+        - os:admin
+      allowedKubernetesNamespaces:
+        - tuppr
 
 cluster:
   allowSchedulingOnControlPlanes: true

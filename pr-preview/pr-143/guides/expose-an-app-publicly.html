@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-07d549d9.js";
+            window.path_to_searchindex_js = "../searchindex-5144a4fc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-d596d7b9.js"></script>
+        <script src="../toc-d15e3321.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -190,7 +190,7 @@
 <li><strong>If this is the first public app that needs Keycloak login</strong>: add the one <code>/realms/homelab/*</code>-only route for <code>keycloak.thepugh.family</code> alongside it (<code>public_keycloak_realm = true</code>) — otherwise skip this step entirely. Since there’s no hostname split on prod, the redirect_uri mismatch dev hit shouldn’t recur — but double-check <code>keycloak_openid_client.&lt;app&gt;</code>’s <code>valid_redirect_uris</code> actually lists the hostname being used before assuming it will just work.</li>
 <li><code>terragrunt apply</code> in <code>core-addons</code>.</li>
 <li><strong>Verify from outside the LAN/VPN</strong> (mobile data, not a laptop still on Wi-Fi): the app’s hostname loads end-to-end, a real login completes, and <code>keycloak.thepugh.family/admin</code> and anything else not explicitly allowlisted does <em>not</em> resolve through the tunnel. Internal/VPN access to everything, including Keycloak’s admin console, should be completely unaffected throughout.</li>
-<li><strong>Work through #33’s remaining per-app checklist items</strong> — stricter NetworkPolicies for that specific app, DMZ-style segmentation, image scanning, a patching cadence. This guide covers the ingress path only; #33 has the rest.</li>
+<li><strong>Work through the <a href="./public-exposure-readiness-checklist.html">Public Exposure Readiness Checklist</a></strong> — stricter NetworkPolicies for that specific app, image scanning, a patching cadence, DMZ-style segmentation. This guide covers the ingress path only; that checklist has the rest.</li>
 </ol>
 
                     </main>
@@ -201,7 +201,7 @@
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../guides/restore-from-a-backup.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../guides/public-exposure-readiness-checklist.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -215,7 +215,7 @@
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../guides/restore-from-a-backup.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../guides/public-exposure-readiness-checklist.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

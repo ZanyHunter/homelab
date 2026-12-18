@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-07d549d9.js";
+            window.path_to_searchindex_js = "../searchindex-5144a4fc.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-d596d7b9.js"></script>
+        <script src="../toc-d15e3321.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -229,6 +229,15 @@
 <h3 id="lokis-chunks-cache-defaults-to-an-8gi-memory-request"><a class="header" href="#lokis-chunks-cache-defaults-to-an-8gi-memory-request">Loki’s chunks-cache defaults to an 8Gi memory request</a></h3>
 <p>Loki’s <code>chunksCache</code> (an optional memcached-based query-performance cache, enabled by default) requests <code>allocatedMemory: 8192</code> — sized for a much larger deployment than any single worker had on the original 4GB-RAM-per-node cluster, leaving <code>loki-chunks-cache-0</code> permanently <code>Pending</code> (“Insufficient memory” on all 6 nodes) on the first real apply. Same class of oversized-chart-default problem already hit with MinIO (<a href="./backup-and-restore.html">Backup and Restore</a>).</p>
 <p><code>allocatedMemory</code> turned out to be an independently tunable number, not an enabled/disabled-only toggle, and workers were later resized to 16GB (see <code>node_resources</code> in <code>env.hcl</code>) — so both <code>chunksCache</code> and <code>resultsCache</code> are enabled at <code>allocatedMemory: 512</code> (512MB) rather than left off, giving real query-caching benefit at a size this log volume actually needs.</p>
+<h3 id="helm-never-upgrades-the-prometheus-operator-crds"><a class="header" href="#helm-never-upgrades-the-prometheus-operator-crds">Helm never upgrades the Prometheus Operator CRDs</a></h3>
+<p>The chart ships its CRDs in a <code>crds/</code> directory, which Helm only installs on first install — a <code>helm_release</code> version bump leaves the <code>monitoring.coreos.com</code> CRDs at whatever version was current at install time, while the operator and Prometheus/Alertmanager resources move on. Before applying the <code>observability</code> unit with a new <code>kube_prometheus_stack</code> pin, apply the target chart’s CRDs server-side (they are too large for client-side apply):</p>
+<pre><code class="language-bash">helm pull prometheus-community/kube-prometheus-stack --version &lt;new-version&gt; --untar --untardir /tmp/kps
+kubectl apply --server-side --force-conflicts -f /tmp/kps/kube-prometheus-stack/charts/crds/crds/
+kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annotations.operator\.prometheus\.io/version}'
+</code></pre>
+<p><code>--force-conflicts</code> is needed because Helm and <code>kubectl</code> share field ownership of the CRDs. The printed version must equal the operator version the chart ships (<code>helm show chart</code> → <code>appVersion</code>).</p>
+<h3 id="lokis-open-source-chart-moved-to-grafana-community"><a class="header" href="#lokis-open-source-chart-moved-to-grafana-community">Loki’s open-source chart moved to <code>grafana-community</code></a></h3>
+<p>Since March 2026 the <code>grafana/loki</code> chart (versions 7.x) in <code>https://grafana.github.io/helm-charts</code> is maintained for Grafana Enterprise Logs only, and its default image tag stays at an old Loki version (7.7.0 still pins <code>grafana/loki:3.6.11</code> while its <code>appVersion</code> says 3.6.20). The open-source chart continues at <code>https://grafana-community.github.io/helm-charts</code> (forked from 6.55.0, so its major numbers are far ahead), which is where <code>helm_release.loki</code> pulls from. Its majors are frequent and each carries upgrade notes in the chart README, so read them before moving <code>chart_versions.loki</code> across a major.</p>
 <h2 id="verifying-its-actually-working"><a class="header" href="#verifying-its-actually-working">Verifying it’s actually working</a></h2>
 <pre><code class="language-bash">kubectl -n monitoring get pods
 </code></pre>

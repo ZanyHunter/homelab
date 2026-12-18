@@ -1,6 +1,6 @@
 # Resize Cluster Nodes
 
-Node CPU/memory comes from `node_resources` in `tofu/live/<env>/env.hcl`. Changing it makes the Proxmox provider reboot each affected VM, and a plain `terragrunt apply` of `talos-cluster` reboots **all of them at once** — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from `tofu/live/<env>/talos-cluster/`.
+Node CPU, memory and root-disk size (`disk_gb`) come from `node_resources` in `tofu/live/<env>/env.hcl`. Growing a disk resizes the Ceph image online and Talos grows `/var` into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with `DiskPressure` and `ImagePullBackOff`; prod's 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain `terragrunt apply` of `talos-cluster` reboots **all of them at once** — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from `tofu/live/<env>/talos-cluster/`.
 
 ---
 

@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-5c6a44c7.js";
+            window.path_to_searchindex_js = "../searchindex-02352f7d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-d15e3321.js"></script>
@@ -191,6 +191,7 @@
 <li><strong>Every node drain is a short outage.</strong> 75 Deployments/StatefulSets run a single replica, 24 Ceph RBD volumes must detach and re-attach, and no PodDisruptionBudget exists. Expect 1 to 5 minutes of downtime per app on the node being drained; control planes also run workloads (<code>allowSchedulingOnControlPlanes</code>), so plan the window accordingly and do not start with other changes in flight.</li>
 <li><strong>NetworkPolicies are probably not enforced</strong> (plain Flannel, no policy engine). Talos 1.13 adds an opt-in <code>cluster.network.cni.flannel.kubeNetworkPoliciesEnabled</code>; do not turn it on during the hops. It would suddenly enforce all 185 policies in the cluster and needs its own plan.</li>
 <li><strong>Backups first.</strong> Do not start until backups are proven: a fresh <code>velero backup</code> <code>Completed</code> and a scratch-namespace restore (see <a href="./restore-from-a-backup.html">Restore From a Backup</a>). <code>kubectl get backupstoragelocation -n velero</code> must show <code>Available</code>; the default location is Garage (a single-replica StatefulSet that will itself be rescheduled by drains).</li>
+<li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing; tuppr’s first health check reads every node and would fail on a worker if that were wrong. Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>
 </ul>
 <h2 id="the-path"><a class="header" href="#the-path">The path</a></h2>

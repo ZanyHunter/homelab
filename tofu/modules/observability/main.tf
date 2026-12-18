@@ -206,6 +206,27 @@ resource "helm_release" "kube_prometheus_stack" {
             }
           ]
         }
+        ceph-rbd-alerts = {
+          groups = [
+            {
+              name = "ceph-rbd.rules"
+              rules = [
+                {
+                  alert = "RBDDeviceIOStalled"
+                  # In-flight requests with zero completions: the kernel client is
+                  # waiting on an OSD connection that is not answering (#165).
+                  expr   = "(node_disk_io_now{device=~\"rbd.*\"} > 0) and on(instance, device) ((rate(node_disk_reads_completed_total{device=~\"rbd.*\"}[1m]) + rate(node_disk_writes_completed_total{device=~\"rbd.*\"}[1m])) == 0)"
+                  for    = "1m"
+                  labels = { severity = "warning" }
+                  annotations = {
+                    summary     = "RBD device {{ $labels.device }} on {{ $labels.instance }} has I/O in flight and nothing completing"
+                    description = "Every pod with a Ceph-backed volume on this node is blocked on disk I/O; stalls of 3 to 11 minutes were seen before (issue #165). Check Ceph health and `dmesg` on the node."
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
 
       alertmanager = {

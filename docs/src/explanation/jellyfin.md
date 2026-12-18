@@ -55,9 +55,24 @@ The Keycloak client (`tofu/modules/keycloak-realm/main.tf`) is a normal `CONFIDE
 **One-time manual setup steps** (same category as LubeLogger's `EnableAuth` toggle — an admin-console action Tofu/Kustomize genuinely cannot automate):
 
 1. Complete Jellyfin's first-run setup wizard (create the initial local admin account, add the `/media` path as a library).
-2. In Dashboard → Plugins → Repositories, add `https://raw.githubusercontent.com/Buco7854/jellyfin-plugin-sso/manifest-release/manifest.json`, then install "SSO Auth" from the catalog and restart the server.
-3. In the plugin's own config page, add a provider (`OidEndpoint: https://<keycloak-hostname>/realms/homelab`, `OidClientId: jellyfin`, `OidSecret:` the value of `terragrunt output -raw jellyfin_oidc_client_secret` — run from `tofu/live/dev/keycloak-realm/` (or `tofu/live/prod/keycloak-realm/`, once deployed there) — `RoleClaim: groups`, `AdminRoles: ["platform-admins"]`).
+2. In Dashboard → Plugins → Repositories, add `https://raw.githubusercontent.com/Buco7854/jellyfin-plugin-sso/manifest-release/manifest.json`, then install "SSO Auth" from the catalog and restart the server. The plugin's major version has to match Jellyfin's: 5.x on Jellyfin 12, 4.x only on 10.11.
+3. In the plugin's own config page, add a provider (`OidEndpoint: https://<keycloak-hostname>/realms/homelab`, `OidClientId: jellyfin`, `OidSecret:` the value of `terragrunt output -raw jellyfin_oidc_client_secret` — run from `tofu/live/prod/keycloak-realm/` — `RoleClaim: groups`, `AdminRoles: ["platform-admins"]`).
 4. Confirm the redirect URI Keycloak has on file (`https://<jellyfin-hostname>/sso/OID/redirect/keycloak`) matches what the plugin's provider name produces — the client was created with `keycloak` as the provider name specifically to match.
+
+## Upgrading across a major version
+
+Jellyfin moved from 10.11 straight to 12 (there is no 11.x; the immutable image tag is `12.4.<timestamp>`, there is no `12.4.0`). The first start on a new major version migrates `jellyfin.db` and cannot be rolled back by reverting the image alone, so the upgrade is a deliberate change, not a routine bump.
+
+Before merging:
+
+1. **Back up.** A targeted Velero backup of the `jellyfin` namespace (the `config` volume is File System Backup annotated; confirm its PodVolumeBackup is `Completed`) plus a copy of `/config/data/jellyfin.db`, `/config/config`, `/config/root` and `/config/plugins/configurations`.
+2. **Rehearse on a copy.** In a throwaway namespace, run the target image with an `emptyDir` `/config`, unpack that copy into it, mount the media export read-only, and run `/jellyfin/jellyfin --mode MigrateSystem`. Compare row counts of `BaseItems` (per type), `UserData`, `Users` and the set of playable `Path`s before and after, then start the server and trigger `POST /Library/Refresh` (an API key row inserted into the copy's `ApiKeys` table is enough) and compare again. The 10.11.11 → 12.4 rehearsal took seconds and lost nothing; the one visible change was `Permissions` and `Preferences` dropping from about 32,000 orphan rows (no `UserId`) to the 74 that belong to a user.
+3. **Check the duplicate-path precondition.** Jellyfin 12.4's `FixIncorrectOwnerIdRelationships` migration deleted whole libraries on databases where a library root and a historical `Series` shared a path (jellyfin/jellyfin#18958, fix in #18961). `select Path, count(*) from BaseItems where Path is not null group by Path having count(*) > 1` returning nothing means the migration logs "No duplicate items found" and skips that step.
+4. **Case-only duplicate usernames** have to be fixed first (usernames are stored normalized with a unique index).
+
+After the new image is running: legacy authorization (`X-Emby-Authorization`, `X-Emby-Token`, `api_key`) and the `/emby/*` routes are gone, so any client still using them stops working (Seerr 3.5 already uses the standard header). Install the SSO plugin 5.x from the catalog and restart. The existing `SSO-Auth.xml` provider block (`OidEndpoint`, `OidClientId`, `AdminRoles`, `CanonicalLinks`, `EnabledFolders`) is read unchanged by 5.0.0.3, so nothing needs re-entering. Then run a full library scan (12.0 requires one to restore alternate versions).
+
+Rollback is a Velero restore of the `jellyfin-config` volume plus pinning the old image and plugin (10.11.11 and 4.0.0.7) again.
 
 ## Verification
 

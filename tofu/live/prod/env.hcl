@@ -31,6 +31,7 @@ locals {
   # shared-hardware-capacity question noted on `cluster` above; revisit
   # before prod is ever actually applied.
   node_resources = {
+    cpu_type = "x86-64-v3"
     controlplane = {
       cores   = 4
       memory  = 6144

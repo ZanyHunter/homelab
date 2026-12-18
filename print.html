@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-4c8a36d5.js";
+            window.path_to_searchindex_js = "searchindex-ed1f95ef.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-922697e1.js"></script>
+        <script src="toc-d15e3321.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -399,8 +399,57 @@ kubectl get pods -n my-app
 <li><strong>If this is the first public app that needs Keycloak login</strong>: add the one <code>/realms/homelab/*</code>-only route for <code>keycloak.thepugh.family</code> alongside it (<code>public_keycloak_realm = true</code>) — otherwise skip this step entirely. Since there’s no hostname split on prod, the redirect_uri mismatch dev hit shouldn’t recur — but double-check <code>keycloak_openid_client.&lt;app&gt;</code>’s <code>valid_redirect_uris</code> actually lists the hostname being used before assuming it will just work.</li>
 <li><code>terragrunt apply</code> in <code>core-addons</code>.</li>
 <li><strong>Verify from outside the LAN/VPN</strong> (mobile data, not a laptop still on Wi-Fi): the app’s hostname loads end-to-end, a real login completes, and <code>keycloak.thepugh.family/admin</code> and anything else not explicitly allowlisted does <em>not</em> resolve through the tunnel. Internal/VPN access to everything, including Keycloak’s admin console, should be completely unaffected throughout.</li>
-<li><strong>Work through #33’s remaining per-app checklist items</strong> — stricter NetworkPolicies for that specific app, DMZ-style segmentation, image scanning, a patching cadence. This guide covers the ingress path only; #33 has the rest.</li>
+<li><strong>Work through the <a href="#public-exposure-readiness-checklist">Public Exposure Readiness Checklist</a></strong> — stricter NetworkPolicies for that specific app, image scanning, a patching cadence, DMZ-style segmentation. This guide covers the ingress path only; that checklist has the rest.</li>
 </ol>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="public-exposure-readiness-checklist"><a class="header" href="#public-exposure-readiness-checklist">Public Exposure Readiness Checklist</a></h1>
+<p>Work through this before adding any app’s entry to <code>public_apps</code> in <code>tofu/live/prod/env.hcl</code> (see <a href="#expose-an-app-publicly">Expose an App Publicly</a>, whose own step 6 points here). The Cloudflare Tunnel mechanism itself is a one-time, already-built thing (<a href="#public-ingress-via-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a>) — this checklist is about <em>this specific app</em>, plus one cluster-wide item worth closing before more than one app is public.</p>
+<hr>
+<h2 id="per-app-checklist"><a class="header" href="#per-app-checklist">Per-app checklist</a></h2>
+<ul>
+<li>
+<p><input disabled="" type="checkbox"> <strong>WAF / rate-limiting</strong> — already covered, no action needed. Cloudflare’s edge provides both for free on every hostname routed through the existing Tunnel, before traffic ever reaches the cluster (see <a href="#why-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a>). The only way to lose this is exposing an app some other way (a direct port-forward) instead of through the Tunnel — don’t do that.</p>
+</li>
+<li>
+<p><input disabled="" type="checkbox"> <strong>NetworkPolicies reviewed for this specific app</strong>, not just “a default-deny policy exists somewhere.” Caveat: the cluster’s CNI is plain Flannel, which does not enforce NetworkPolicy, and ingress-nginx’s default-deny egress would block its own API access if it were enforced, so these policies are probably not doing anything today. That is inferred, not proven: before treating segmentation as a control for a public app, confirm enforcement with a throwaway pod in a default-deny namespace trying to reach another namespace. The base default-deny trio (<a href="#the-base-pattern">NetworkPolicies and Pod Security Admission</a>) already applies to every managed namespace, but confirm for <em>this</em> app:</p>
+<ul>
+<li>Its ingress allow rule scopes to the <code>ingress-nginx</code> namespace only, not a broader source — <code>kubectl get networkpolicy -n &lt;app&gt; -o yaml</code> should show an <code>allow-*-ingress</code>-style rule with a <code>namespaceSelector</code> matching <code>ingress-nginx</code>’s <code>kubernetes.io/metadata.name</code> label, not an <code>ipBlock</code> or an unscoped rule.</li>
+<li>Its egress rules are no broader than what it actually needs (its own database, NFS, Keycloak, DNS, outbound internet if the app itself calls out) — nothing granting it reach into another app’s namespace.</li>
+<li>Its Pod Security Admission level is still the most restrictive achievable (<code>restricted</code> unless a specific, documented gap prevents it — see the table in <a href="#pod-security-admission-what-landed-where-and-why">NetworkPolicies and Pod Security Admission</a>).</li>
+</ul>
+</li>
+<li>
+<p><input disabled="" type="checkbox"> <strong>Image(s) scanned for known CVEs.</strong> No scanner runs in this cluster today (a real gap — there’s no CI at all yet, see <code>CLAUDE.md</code>’s Known gaps). Until that’s automated, run a manual scan against the <em>exact</em> pinned image reference (the tag in that app’s <code>base/*.yaml</code>, or <code>chart_versions</code>/image tag in <code>env.hcl</code> for a Helm-rendered app like Immich) before it goes public:</p>
+<pre><code class="language-bash">trivy image --severity HIGH,CRITICAL &lt;image&gt;:&lt;tag&gt;
+</code></pre>
+<p>No unaddressed <code>HIGH</code>/<code>CRITICAL</code> finding without a documented reason it doesn’t apply (not exploitable in this deployment, no fix available yet, etc.) — write that reason down somewhere durable (a code comment next to the pinned tag, or a line in this doc) rather than just running the scan once and moving on.</p>
+</li>
+<li>
+<p><input disabled="" type="checkbox"> <strong>A patching cadence exists for this app specifically.</strong> Every image/chart version in this repo is a static pin (<code>env.hcl</code>, or a literal tag in <code>apps/&lt;app&gt;/base/</code>) with no automated update mechanism (no Dependabot/Renovate configured). Once an app is public, commit to checking its upstream image/chart for new releases — security fixes specifically, not just new features — on a real cadence, at minimum monthly. Note the app and its cadence in <a href="#deployed-apps">Deployed Apps</a> if it doesn’t already have one, so “is anyone actually checking this” has a durable answer instead of living only in someone’s memory.</p>
+</li>
+<li>
+<p><input disabled="" type="checkbox"> <strong>DMZ-style segmentation confirmed, not just assumed.</strong> The namespace-per-app + default-deny architecture already gives strong segmentation by construction — a public app’s namespace should never appear in another app’s NetworkPolicy (as a source or a destination) and vice versa. This item is mostly a verification of the NetworkPolicy review above, not new work: spot-check with <code>kubectl get networkpolicy -n &lt;app&gt; -o yaml</code> and confirm no <code>namespaceSelector</code> in either direction references a namespace this app has no legitimate reason to talk to.</p>
+</li>
+</ul>
+<h2 id="cluster-wide-item-one-time-not-per-app"><a class="header" href="#cluster-wide-item-one-time-not-per-app">Cluster-wide item (one-time, not per-app)</a></h2>
+<ul>
+<li>
+<p><input disabled="" type="checkbox"> <strong>Scope <code>ingress-nginx</code>’s egress off the whole pod CIDR.</strong> <code>kubernetes_network_policy.ingress_nginx_allow_backend_egress</code> (<code>tofu/modules/core-addons/main.tf</code>) currently allows egress from every <code>ingress-nginx</code> pod to the <em>entire</em> pod network (<code>10.244.0.0/16</code>, any port) — broad by design, specifically so onboarding a new app never needs a matching NetworkPolicy edit here. That’s a real least-privilege gap once more than one app is public: any pod reachable on the pod network is reachable <em>from</em> ingress-nginx, whether or not it’s meant to be an Ingress backend at all. Not urgent while only Immich is public and every namespace already default-denies unsolicited ingress on its own side — but worth closing before public exposure becomes routine rather than a one-off.</p>
+<p><strong>The fix, sketched and ready to execute, not yet done:</strong> replace the <code>ip_block</code> rule with a <code>namespaceSelector</code> matched against a shared opt-in label (e.g. <code>ingress-allowed: "true"</code>) stamped on each namespace that legitimately has an Ingress backend — applied via the app-of-apps <code>ApplicationSet</code>’s <code>managedNamespaceMetadata</code> (<code>helm_release.argocd_apps</code>’s values in <code>tofu/modules/core-addons/main.tf</code>) rather than by hand per namespace, so a new app opts in automatically the same way it already gets discovered by the <code>ApplicationSet</code>’s git directory generator. This keeps the “no NetworkPolicy edit needed to onboard a new app” property the current broad rule exists for, while dropping the blast radius from the whole pod network down to just the namespaces that actually need to be reachable from ingress-nginx.</p>
+</li>
+</ul>
+<h2 id="status"><a class="header" href="#status">Status</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>App</th><th>Public since</th><th>Checklist last worked through</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="#immich">Immich</a></td><td>prod, <code>photos.thepugh.family</code></td><td>Not yet — went public before this checklist existed (#33). Work through it retroactively next time it’s touched.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Add a row here for every app added to <code>public_apps</code> from now on.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="restore-from-a-backup"><a class="header" href="#restore-from-a-backup">Restore From a Backup</a></h1>
 <p>This repo’s whole premise is disaster recovery, so a backup nobody has tested restoring from isn’t a real backup. See <a href="#backup-and-restore">Backup and Restore</a> for what’s actually captured (object definitions always; volume <em>data</em> only for pods opted in via the <code>backup.velero.io/backup-volumes</code> annotation) before relying on this.</p>
@@ -610,7 +659,7 @@ curl -s http://localhost:17878/api/v3/indexer -H "X-Api-Key: &lt;RADARR_API_KEY&
 <p>Not covered by this guide: an actual end-to-end grab (searching for a real show/movie in Sonarr/Radarr’s own UI, sending it to qBittorrent, and confirming the completed download gets hardlinked into <code>/media/Movies</code> or <code>/media/TV Shows</code>) — this exercises the same wiring set up here, just through each app’s own UI instead of its API.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="resize-cluster-nodes"><a class="header" href="#resize-cluster-nodes">Resize Cluster Nodes</a></h1>
-<p>Node CPU/memory comes from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. Changing it makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
+<p>Node CPU, memory and root-disk size (<code>disk_gb</code>) come from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. Growing a disk resizes the Ceph image online and Talos grows <code>/var</code> into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with <code>DiskPressure</code> and <code>ImagePullBackOff</code>; prod’s 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
 <hr>
 <pre><code class="language-bash">export KUBECONFIG=&lt;kubeconfig for this environment&gt;
 terragrunt plan   # confirm only memory/cores changes on the nodes you expect
@@ -842,7 +891,7 @@ umount /mnt/test
 <p><strong>A second writer as of Pinchflat’s storage redesign</strong>: <code>/mnt/Main/jellyfin-media/YouTube</code>, a subdirectory inside this same export, holds Pinchflat’s downloaded videos (<code>apps/youtube-archiver/base/downloads-pvc.yaml</code>, its own static PV, read-write). This directory needs to be created by hand and <code>chown</code>’d to <code>1000:1000</code> before that PV/PVC is applied — both Pinchflat and Jellyfin already run as that exact uid/gid, so no broader world-writable/world-readable treatment is needed the way the rest of this export’s content required. No export-level (TrueNAS share) change was needed for this — the export was already a plain read-write NFS share reachable from both VLANs; Jellyfin’s own read-only behavior has only ever been enforced client-side via its PV’s <code>mountOptions: [ro]</code>. See <a href="#sharing-this-export-with-pinchflats-downloaded-videos">Jellyfin</a> and <a href="#self-hosted-apps-actual-budget-paperless-ngx-vaultwarden-homebox-changedetectionio-homepage-vikunja-mealie-lubelogger-pinchflat">Self-Hosted Apps</a> for the full reasoning, including why this is shared across dev/prod rather than split per-environment like every other app’s storage.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="deployed-apps"><a class="header" href="#deployed-apps">Deployed Apps</a></h1>
-<p>All hostnames below use <code>dev</code>’s domain suffix (<code>dev.thepugh.family</code>) — see <a href="#dns-and-ingress-hostnames">DNS and Ingress Hostnames</a> for how the suffix is derived per environment, and the tabbed blocks on individual pages for the production form. None of the real apps below are publicly exposed today — see <a href="#public-ingress-via-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a>.</p>
+<p>All hostnames below use <code>dev</code>’s domain suffix (<code>dev.thepugh.family</code>) — see <a href="#dns-and-ingress-hostnames">DNS and Ingress Hostnames</a> for how the suffix is derived per environment, and the tabbed blocks on individual pages for the production form. Immich is the only app in the list below publicly exposed today, on prod only (<code>photos.thepugh.family</code>) — see <a href="#public-ingress-via-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a> and the <a href="#public-exposure-readiness-checklist">Public Exposure Readiness Checklist</a> before adding another.</p>
 <h2 id="cluster-add-ons"><a class="header" href="#cluster-add-ons">Cluster add-ons</a></h2>
 <div class="table-wrapper">
 <table>
@@ -1588,6 +1637,13 @@ kubectl get pods -n actual -n paperless -n vaultwarden -n inventory -n changedet
 <p><code>kiwix-serve</code> itself runs with <code>--library --monitorLibrary /data/library.xml</code>, so a rebuilt <code>library.xml</code> is picked up live — <strong>no pod restart needed</strong> on every content refresh (verified live: an atomic <code>mv</code> replacing the file produces a second “The library was successfully loaded” line in <code>kiwix-serve</code>’s own logs, moments later, with no restart).</p>
 <p>Splitting the download step into its own container also scopes the NetworkPolicy tightly: only pods labeled <code>app: wikipedia-updater</code> (the CronJob’s pods) get an egress allowance to the open internet on 443. <code>download.kiwix.org</code> redirects (via <code>mirrorbrain</code>) to whichever geo-local partner mirror is closest, so this can’t be pinned to a fixed CIDR the way an internal dependency could be — the always-on <code>kiwix-serve</code> Deployment never gets outbound internet access at all, keeping that blast radius as small as it can be.</p>
 <p>The Deployment runs the same <code>reindex</code> logic as its own init container (a single call, since there’s no download involved there), so <code>library.xml</code> always exists by the time <code>kiwix-serve</code> starts — including on the very first deploy, before the CronJob has ever run.</p>
+<h3 id="manually-triggering-a-run"><a class="header" href="#manually-triggering-a-run">Manually triggering a run</a></h3>
+<p>Kubernetes CronJobs don’t run a missed trigger retroactively — only the next matching schedule fires. Since this one runs once a month (<code>0 6 1 * *</code>, 6:00 UTC on the 1st), a first deploy landing any time after that window that month leaves <code>kiwix-serve</code> serving an empty library for up to a month, not just until the next convenient moment — confirmed live on prod’s own first deploy (#53’s app applied a day after that month’s trigger time had already passed). Trigger a run immediately rather than waiting:</p>
+<pre><code class="language-bash">kubectl create job wikipedia-updater-manual-$(date +%Y%m%d%H%M%S) \
+  --from=cronjob/wikipedia-updater \
+  -n wikipedia
+</code></pre>
+<p>Watch it with <code>kubectl get pods -n wikipedia -l job-name=&lt;the job name above&gt; -w</code>; each <code>sync-*</code>/<code>reindex-*</code> init container’s own logs are available via <code>kubectl logs -n wikipedia &lt;pod&gt; -c &lt;container-name&gt;</code> while it runs. The Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.</p>
 <h2 id="per-environment-scope-prod-gets-everything-dev-doesnt"><a class="header" href="#per-environment-scope-prod-gets-everything-dev-doesnt">Per-environment scope: prod gets everything, dev doesn’t</a></h2>
 <p>Testing this app is genuinely useful on dev, but permanently carrying prod’s full ~162GB bundle there just to do so isn’t — a dev-only cluster shouldn’t need 150GB+ of storage for one app it’s not the source of truth for. <code>apps/wikipedia/base/updater-cronjob.yaml</code> lists all twelve <code>sync-*</code>/<code>reindex-*</code> steps (one pair per series) as <code>initContainers</code>, plus a single trivial always-present main container (<code>done</code>, just <code>curl</code> running <code>true</code> — Kubernetes Jobs require at least one non-init container) rather than promoting the last series’ own <code>reindex</code> step into that role. That structural choice is what makes per-environment subsetting clean: <strong>prod’s overlay makes no changes at all</strong> (all twelve steps run), while <strong>dev’s overlay (<code>overlays/dev/kustomization.yaml</code>) adds a <code>patches:</code> block</strong> that strategic-merge-deletes eight of the twelve init containers by name (<code>$patch: delete</code>), leaving only <code>sync-wikiquote</code>/<code>reindex-wikiquote</code>/<code>sync-wikivoyage</code>/<code>reindex-wikivoyage</code> — the two smallest series, ~2GB total, already proven live end-to-end. <code>reindex.sh</code>‘s own prune loop iterates over all six series’ prefixes regardless of environment; for a series that was never downloaded on a given environment, the glob simply matches nothing and the loop no-ops, so it needed no environment-specific change at all.</p>
 <p>The PVC’s size is environment-specific too, via the same <code>env-values.yaml</code>/<code>replacements:</code> mechanism already used for hostnames and StorageClass names (a new <code>pvc-size</code> key, substituted into <code>data-pvc.yaml</code>’s <code>__DATA_PVC_SIZE__</code> token): 320Gi for prod’s full bundle, 5Gi for dev’s two-series subset. Since Kubernetes PVCs can only grow, never shrink, moving dev from its original 320Gi (provisioned before this split existed) down to 5Gi needed the PVC deleted and recreated, not just reapplied — safe here since <code>nfs-dev</code>’s StorageClass has <code>reclaimPolicy: Delete</code> (the backing NFS subdirectory is actually removed, not orphaned) and this app’s data is a re-fetchable cache to begin with.</p>

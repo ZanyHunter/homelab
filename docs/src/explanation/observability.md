@@ -30,10 +30,11 @@ Metrics, logs, and alerting are handled by [kube-prometheus-stack](https://githu
 
 ## Alerting: what's covered, and where it goes
 
-Node down/not-ready, pod crash-looping, and PVC-nearly-full are already covered by kube-prometheus-stack's own bundled default alert rules (`defaultRules.create`, on by default) — no extra work needed for those. Two more are added explicitly via the chart's `additionalPrometheusRulesMap` value:
+Node down/not-ready, pod crash-looping, and PVC-nearly-full are already covered by kube-prometheus-stack's own bundled default alert rules (`defaultRules.create`, on by default) — no extra work needed for those. Three more are added explicitly via the chart's `additionalPrometheusRulesMap` value:
 
 - **`CertManagerCertificateExpiringSoon`** — fires when any cert-manager-managed certificate is within 7 days of expiry.
 - **`VeleroBackupStale`** — fires when a Velero schedule hasn't produced a successful backup in the last ~28 hours (a buffer past the daily 03:00 schedule — see [Backup and Restore](./backup-and-restore.md)).
+- **`RBDDeviceIOStalled`** — fires when a kernel RBD device on a node has I/O in flight and zero completions for over a minute. Workers saw 3 to 11 minute stalls of this kind before (issue #165); every Ceph-backed pod on that node is blocked while one lasts.
 
 Every alert (aside from the chart's always-firing `Watchdog` heartbeat, deliberately routed to a `null` receiver) routes to a **Discord** webhook, configured via `alertmanager.config` in `tofu/modules/observability/main.tf`'s `helm_release.kube_prometheus_stack`. The webhook URL lives encrypted at `discord_alert_webhook` in `tofu/secrets.enc.yaml` — see "Secrets management" in `CLAUDE.md`.
 

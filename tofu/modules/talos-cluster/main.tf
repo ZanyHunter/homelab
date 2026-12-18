@@ -158,7 +158,7 @@ resource "proxmox_virtual_environment_vm" "nodes" {
   }
 
   cpu {
-    type  = "x86-64-v2-AES"
+    type  = var.node_resources.cpu_type
     cores = each.value.role == "controlplane" ? var.node_resources.controlplane.cores : var.node_resources.worker.cores
   }
 

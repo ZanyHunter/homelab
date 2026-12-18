@@ -45,6 +45,8 @@ The obvious way to add a new scrape target to a Prometheus-Operator-managed Prom
 
 Instead, both cert-manager and Velero already expose Prometheus-annotation-style metrics (`prometheus.io/scrape`/`.../port`/`.../path` pod annotations) by default in their own charts — no values change needed on their side. `tofu/modules/observability/main.tf` picks those up via `prometheus.prometheusSpec.additionalScrapeConfigs`, a plain scrape-config addition rendered by the *same* `helm_release` as the Prometheus Operator CRDs themselves — no separate custom resource, no ordering risk. The two new alert rules above use the same reasoning: `additionalPrometheusRulesMap` is rendered by that same `helm_release`, unlike a standalone `PrometheusRule`.
 
+tuppr (the Talos/Kubernetes upgrade controller, `apps/tuppr/`) is the exception and ships a real `ServiceMonitor` and `PrometheusRule`: it is GitOps-managed, so on a live cluster Argo CD syncs it long after the Prometheus Operator CRDs exist (on a from-scratch apply its sync retries until they do). Both carry `release: kube-prometheus-stack`, the label this Prometheus selects on, and `allow-scrape-targets-egress` above lets Prometheus reach it on 8081. See [Automated Talos and Kubernetes Upgrades](./tuppr.md).
+
 ### Talos control-plane taint
 
 Talos control-plane nodes carry a `NoSchedule` taint, and neither the node-exporter subchart nor the Alloy chart tolerate it by default — without an explicit toleration, both DaemonSets would silently skip 3 of this cluster's 6 nodes. `tofu/modules/observability/main.tf` adds a blanket `{ operator = "Exists", effect = "NoSchedule" }` toleration to both.

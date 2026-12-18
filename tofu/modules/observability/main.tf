@@ -667,7 +667,9 @@ resource "kubernetes_network_policy" "allow_kubelet_egress" {
 
 # The additionalScrapeConfigs jobs in this unit's own Prometheus config
 # (cert-manager:9402, velero:8085) — see the additionalScrapeConfigs comment
-# above. Ingress is added on the cert-manager/velero side by their own units.
+# above — and tuppr's ServiceMonitor target (tuppr:8081, GitOps-managed).
+# Ingress is added on the cert-manager/velero side by their own units and by
+# apps/tuppr's own NetworkPolicies.
 resource "kubernetes_network_policy" "allow_scrape_targets_egress" {
   metadata {
     name      = "allow-scrape-targets-egress"
@@ -697,6 +699,17 @@ resource "kubernetes_network_policy" "allow_scrape_targets_egress" {
       }
       ports {
         port     = "8085"
+        protocol = "TCP"
+      }
+    }
+    egress {
+      to {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "tuppr" }
+        }
+      }
+      ports {
+        port     = "8081"
         protocol = "TCP"
       }
     }

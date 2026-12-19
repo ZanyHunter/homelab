@@ -215,6 +215,8 @@ resource "kubernetes_deployment_v1" "garage" {
             container_port = 3903
           }
 
+          # Same 30 min as liveness: dropping the pod from the Service mid-stall turns a
+          # pause into "connection refused" and fails Velero's maintenance Jobs.
           readiness_probe {
             http_get {
               path = "/health"
@@ -222,7 +224,7 @@ resource "kubernetes_deployment_v1" "garage" {
             }
             period_seconds    = 10
             timeout_seconds   = 5
-            failure_threshold = 6
+            failure_threshold = 180
           }
           # A kill cannot unwedge a stalled RBD volume, and a start during a stall
           # crashes opening the SQLite DB. 30 min outlasts the longest stall seen (#165).

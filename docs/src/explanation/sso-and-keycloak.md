@@ -42,7 +42,7 @@ Log in with username `admin` at the hostname above. **This admin console stays i
 
 ## Trying the forward-auth demo
 
-A test user (`demo`) already exists in the `homelab` realm:
+A test user (`demo`) exists in the `homelab` realm but is **disabled** (`keycloak_user.demo`, `enabled = false`), so the internet-reachable realm carries no standing account with a Tofu-known password. To use the demo, set `enabled = true`, apply `keycloak-realm`, and set it back afterwards:
 
 ```bash
 kubectl get secret -n sso-demo sso-demo-user-credentials -o jsonpath='{.data.password}' | base64 -d
@@ -61,6 +61,27 @@ Under the hood, this needs a `groups` claim in the token, which isn't included b
 **Break-glass recovery**: both local admin credentials still exist (`kubectl get secret -n argocd argocd-secret -o jsonpath='{.data.admin\.password}' | base64 -d`; `kubectl get secret -n monitoring grafana-admin-credentials -o jsonpath='{.data.admin-password}' | base64 -d`) — if Keycloak itself is ever unreachable, flip `admin.enabled`/`auth.basic.enabled` back in Tofu and reapply to regain local access, then flip them off again once Keycloak's back.
 
 **A real gotcha found live**: the ArgoCD chart ships a default `configs.cm.url` value of `https://argocd.example.com` — this is what ArgoCD actually uses to build its OIDC `redirect_uri` (not the incoming request's `Host` header), so leaving it unset produces a real "Invalid redirect URL" rejection from Keycloak on every login attempt. `configs.cm.url` is set explicitly to the real ArgoCD hostname to fix this.
+
+## Realm security settings
+
+Set on `keycloak_realm.homelab` and `keycloak_realm_events.homelab` (#186), so they survive a realm rebuild. `/realms/homelab/*` is reachable from the internet through the Cloudflare Tunnel, so the login page is publicly attackable.
+
+| Setting | Value | Why |
+|---|---|---|
+| Brute-force detection | on, temporary lockout, 5 failures, temporary lockouts starting at 1 min and capped at 15 min, failure counter resets after 12 h | Slows password guessing without a permanent lockout that anyone could use to lock a real user out for good |
+| Password policy | `length(12) and notUsername and notEmail` | NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated |
+| SSO session | 14 days idle, 90 days max, remember-me enabled (same lifespans) | Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes |
+| Access token | 5 minutes | Longer sessions must not mean longer-lived bearer tokens |
+| Events | login and admin events stored 90 days, `jboss-logging` listener | Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak's database only (admin console, Events) |
+
+Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app's own session lapses, so an app that still prompts often has its own lifetime to raise.
+
+### Known gaps
+
+- **No MFA yet.** Every account is password-only. Passkeys with TOTP as fallback, enforced for `platform-admins` first and then everyone, is the next change (#186).
+- **The real client IP is not visible to Keycloak.** Events show a pod-network address (`10.244.x.0`) because ingress-nginx runs with `externalTrafficPolicy: Cluster`, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in `core-addons`.
+- **No password reset or email verification** until SMTP exists (#185).
+- **Client review (2026-12-20), no changes made:** none of the 24 clients enforce PKCE, all use `web_origins = ["+"]`, and `mealie` has a path wildcard on a fixed host (`/login*`). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.
 
 ## Adding a real app
 

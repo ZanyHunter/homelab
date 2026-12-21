@@ -115,4 +115,5 @@ inputs = {
   grafana_oidc_client_secret = dependency.observability.outputs.grafana_oidc_client_secret
   domain_name                = include.env.locals.domain_name
   keycloak_secrets_namespace = dependency.core_addons.outputs.keycloak_secrets_namespace
+  mfa_enforce_all            = try(include.env.locals.keycloak_mfa_enforce_all, false)
 }

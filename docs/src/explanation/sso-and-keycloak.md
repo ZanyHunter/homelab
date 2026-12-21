@@ -72,13 +72,14 @@ Set on `keycloak_realm.homelab` and `keycloak_realm_events.homelab` (#186), so t
 | Password policy | `length(12) and notUsername and notEmail` | NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated |
 | SSO session | 14 days idle, 90 days max, remember-me enabled (same lifespans) | Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes |
 | Access token | 5 minutes | Longer sessions must not mean longer-lived bearer tokens |
+| Passkeys | enabled, user verification and discoverable credential required | A passkey sign-in counts as the second factor |
+| Second factor | required for `platform-admins`, then everyone once `keycloak_mfa_enforce_all` is `true` | Passwords alone are not enough on an internet-reachable login page. See [Enroll a Second Factor](../guides/enroll-second-factor.md) |
 | Events | login and admin events stored 90 days, `jboss-logging` listener | Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak's database only (admin console, Events) |
 
 Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app's own session lapses, so an app that still prompts often has its own lifetime to raise.
 
 ### Known gaps
 
-- **No MFA yet.** Every account is password-only. Passkeys with TOTP as fallback, enforced for `platform-admins` first and then everyone, is the next change (#186).
 - **The real client IP is not visible to Keycloak.** Events show a pod-network address (`10.244.x.0`) because ingress-nginx runs with `externalTrafficPolicy: Cluster`, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in `core-addons`.
 - **No password reset or email verification** until SMTP exists (#185).
 - **Client review (2026-12-20), no changes made:** none of the 24 clients enforce PKCE, all use `web_origins = ["+"]`, and `mealie` has a path wildcard on a fixed host (`/login*`). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.

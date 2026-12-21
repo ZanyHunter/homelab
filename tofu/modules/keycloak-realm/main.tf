@@ -27,6 +27,13 @@ resource "keycloak_realm" "homelab" {
   # Applies at the next password change, never forces a reset.
   password_policy = "length(12) and notUsername and notEmail"
 
+  web_authn_passwordless_policy {
+    passwordless_passkeys_enabled = true
+    relying_party_entity_name     = "Homelab"
+    user_verification_requirement = "required"
+    discoverable_credential       = "required"
+  }
+
   security_defenses {
     brute_force_detection {
       brute_force_strategy             = "MULTIPLE"
@@ -252,7 +259,7 @@ resource "keycloak_role" "immich_admin" {
 resource "keycloak_group_roles" "platform_admins_immich_admin" {
   realm_id   = keycloak_realm.homelab.id
   group_id   = keycloak_group.platform_admins.id
-  role_ids   = [keycloak_role.immich_admin.id]
+  role_ids   = [keycloak_role.immich_admin.id, keycloak_role.mfa_required.id]
   exhaustive = true
 }
 

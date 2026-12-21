@@ -142,6 +142,11 @@ locals {
     { hostname = "element" },
   ]
   public_keycloak_realm = true
+
+  # false: only platform-admins must use a second factor at sign-in; true:
+  # every Keycloak user must (#186, docs/src/guides/enroll-second-factor.md).
+  keycloak_mfa_enforce_all = false
+
   # Matrix's apex-based server_name identity (#57) needs /.well-known/matrix/*
   # reachable at exactly https://thepugh.family/ — only satisfiable here
   # because prod's own domain_name already IS the real apex. See

@@ -9,6 +9,50 @@ resource "keycloak_realm" "homelab" {
   realm        = "homelab"
   enabled      = true
   display_name = "Homelab"
+
+  ssl_required = "external"
+
+  # remember_me is what makes the SSO cookie persistent: without it the
+  # cookie dies with the browser no matter how long the lifespans below are.
+  # The remember-me lifespans are set equal to the base ones so ticking the
+  # box never shortens a session. Access tokens stay short; only the SSO
+  # session is long.
+  remember_me                          = true
+  sso_session_idle_timeout             = "336h"
+  sso_session_max_lifespan             = "2160h"
+  sso_session_idle_timeout_remember_me = "336h"
+  sso_session_max_lifespan_remember_me = "2160h"
+  access_token_lifespan                = "5m"
+
+  # Applies at the next password change, never forces a reset.
+  password_policy = "length(12) and notUsername and notEmail"
+
+  security_defenses {
+    brute_force_detection {
+      brute_force_strategy             = "MULTIPLE"
+      permanent_lockout                = false
+      max_login_failures               = 5
+      wait_increment_seconds           = 60
+      max_failure_wait_seconds         = 900
+      failure_reset_time_seconds       = 43200
+      quick_login_check_milli_seconds  = 1000
+      minimum_quick_login_wait_seconds = 60
+    }
+  }
+}
+
+# Stored in Keycloak's database (admin console > Events) and, through the
+# jboss-logging listener, written to stdout where Alloy ships it to Loki.
+resource "keycloak_realm_events" "homelab" {
+  realm_id = keycloak_realm.homelab.id
+
+  events_enabled    = true
+  events_expiration = 7776000 # 90 days
+
+  admin_events_enabled         = true
+  admin_events_details_enabled = true
+
+  events_listeners = ["jboss-logging"]
 }
 
 # A real per-app client secret should be ksops-encrypted under that app's
@@ -45,7 +89,9 @@ resource "random_password" "demo_user_password" {
 resource "keycloak_user" "demo" {
   realm_id = keycloak_realm.homelab.id
   username = "demo"
-  enabled  = true
+  # Disabled so the internet-reachable realm carries no standing account with
+  # a Tofu-known password. Set to true to exercise sso-demo, then back.
+  enabled = false
 
   email          = "demo@${var.domain_name}"
   email_verified = true

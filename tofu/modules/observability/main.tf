@@ -114,6 +114,17 @@ resource "helm_release" "kube_prometheus_stack" {
       prometheus = {
         prometheusSpec = {
           retention = "15d"
+
+          # The operator strategic-merges this entry onto its generated
+          # "prometheus" container, keeping its httpGet and startup probe. The
+          # NFS-backed TSDB stalls long enough to fail the default 3s probe.
+          containers = [
+            {
+              name           = "prometheus"
+              livenessProbe  = { periodSeconds = 10, timeoutSeconds = 10, failureThreshold = 30 }
+              readinessProbe = { timeoutSeconds = 10 }
+            }
+          ]
           storageSpec = {
             volumeClaimTemplate = {
               spec = {

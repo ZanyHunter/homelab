@@ -103,12 +103,15 @@ spec:
               port: 9000
             initialDelaySeconds: 5
             periodSeconds: 10
+          # Ceph-backed volume: a kill cannot unwedge a stalled RBD volume; outlast the longest stall (docs/src/explanation/ceph-backed-storage.md).
           livenessProbe:
             httpGet:
               path: /api/app/about
               port: 9000
             initialDelaySeconds: 15
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 60
           resources:
             requests:
               cpu: 50m

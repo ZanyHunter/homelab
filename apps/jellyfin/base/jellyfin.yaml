@@ -124,12 +124,15 @@ spec:
               port: 8096
             initialDelaySeconds: 10
             periodSeconds: 10
+          # Ceph-backed volume: a kill cannot unwedge a stalled RBD volume; outlast the longest stall (docs/src/explanation/ceph-backed-storage.md).
           livenessProbe:
             httpGet:
               path: /health
               port: 8096
             initialDelaySeconds: 30
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 60
           resources:
             requests:
               cpu: 500m

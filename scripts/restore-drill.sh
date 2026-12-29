@@ -296,14 +296,32 @@ restore_name() { printf 'drill-%s-%s' "$1" "$RUN_ID"; }
 INCLUDE_RESOURCES=(persistentvolumeclaims persistentvolumes statefulsets.apps deployments.apps replicasets.apps pods configmaps secrets services serviceaccounts roles.rbac.authorization.k8s.io rolebindings.rbac.authorization.k8s.io)
 EXCLUDE_RESOURCES=(ingresses.networking.k8s.io certificates.cert-manager.io certificaterequests.cert-manager.io orders.acme.cert-manager.io challenges.acme.cert-manager.io externalsecrets.external-secrets.io networkpolicies.networking.k8s.io cronjobs.batch jobs.batch daemonsets.apps)
 
+join_csv() { local IFS=,; printf '%s' "$*"; }
+
+# Renders the Restore client-side (-o json does not create it) and refuses to go on unless the
+# resource filters that keep the drill off live state are all in the spec.
+assert_restore_spec() { # ns; reads restore_args
+  local ns=$1 spec
+  mapfile -t args < <(restore_args "$ns")
+  spec=$(v "${args[@]}" -o json) || return 1
+  jq -e --argjson inc "$(printf '%s\n' "${INCLUDE_RESOURCES[@]}" | jq -R . | jq -s .)" \
+    --argjson exc "$(printf '%s\n' "${EXCLUDE_RESOURCES[@]}" | jq -R . | jq -s .)" \
+    --arg map "$ns:drill-$ns" '
+    (.spec.includedResources // []) as $i | (.spec.excludedResources // []) as $e |
+    ($inc - $i | length == 0) and ($exc - $e | length == 0) and
+    (.spec.includeClusterResources == false) and
+    ((.spec.namespaceMapping // {}) | to_entries | map("\(.key):\(.value)") == [$map])' >/dev/null <<<"$spec"
+}
+
 restore_args() { # ns -> one argument per line
-  local ns=$1 f="$WORK/$1" r
+  local ns=$1 f="$WORK/$1"
   printf '%s\n' restore create "$(restore_name "$ns")" \
     --from-backup "$(jq -r .name "$f/backup.json")" \
     --include-namespaces "$ns" \
     --namespace-mappings "$ns:drill-$ns"
-  for r in "${INCLUDE_RESOURCES[@]}"; do printf '%s\n' --include-resources "$r"; done
-  for r in "${EXCLUDE_RESOURCES[@]}"; do printf '%s\n' --exclude-resources "$r"; done
+  # velero keeps only the last of a repeated --include-resources/--exclude-resources flag, so each list is one comma-separated value.
+  printf '%s\n' --include-resources "$(join_csv "${INCLUDE_RESOURCES[@]}")" \
+    --exclude-resources "$(join_csv "${EXCLUDE_RESOURCES[@]}")"
   printf '%s\n' --include-cluster-resources=false \
     --preserve-nodeports=false \
     --resource-modifier-configmap "homelab-drill-$ns-$RUN_ID" \
@@ -697,6 +715,7 @@ execute_app() { # ns
      metadata: {name: $name, namespace: $vns, labels: {"homelab.drill": "true", "homelab.drill/run": $run}},
      data: {"rules.json": ($rules[0] | tojson)}}' | k create -f - >/dev/null || { record "$ns" "-" setup FAIL "could not create the resource modifier ConfigMap; nothing was restored"; return 0; }
 
+  assert_restore_spec "$ns" || { record "$ns" "-" guard FAIL "velero would drop a resource filter from the Restore spec; nothing was restored"; return 0; }
   log "[$ns] velero restore create $rname from $(jq -r .name "$f/backup.json")"
   mapfile -t args < <(restore_args "$ns")
   v "${args[@]}" >/dev/null || { record "$ns" "-" restore FAIL "velero restore create failed"; return 0; }

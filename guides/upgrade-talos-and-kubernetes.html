@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1cdf3ab9.js";
+            window.path_to_searchindex_js = "../searchindex-84288af9.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-a4cef727.js"></script>
+        <script src="../toc-3adc3795.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,7 +189,7 @@
 <li><strong><code>talos_version</code> in <code>env.hcl</code> is not the OS version.</strong> It says <code>v1.12.0</code>, but the nodes were installed from <code>ghcr.io/siderolabs/installer:v1.10.0</code> (the provider defaults the install image to the version it embeds, and the template never sets <code>install.image</code>). <code>talos_version</code> only selects the machine-config contract and the ISO URLs. It never upgrades a node, and <strong>it must never be lowered</strong>: lowering it replaces <code>talos_machine_secrets</code> and regenerates the cluster CA and etcd secrets. Leave it alone during the hops; bump it together with the <code>siderolabs/talos</code> provider upgrade afterwards.</li>
 <li><strong>Record the Kubernetes version after every <code>upgrade-k8s</code>.</strong> <code>talosctl upgrade-k8s</code> patches the live machine configs; Tofu renders whatever <code>cluster.kubernetes_version</code> says (currently <code>1.33.0</code>). If the two disagree, the next <code>talos-cluster</code> apply pushes the old component images back. Do not apply <code>talos-cluster</code> between hops except to record a new version.</li>
 <li><strong>Every node drain is a short outage.</strong> 75 Deployments/StatefulSets run a single replica, 24 Ceph RBD volumes must detach and re-attach, and no PodDisruptionBudget exists. Expect 1 to 5 minutes of downtime per app on the node being drained; control planes also run workloads (<code>allowSchedulingOnControlPlanes</code>), so plan the window accordingly and do not start with other changes in flight.</li>
-<li><strong>NetworkPolicies are probably not enforced</strong> (plain Flannel, no policy engine). Talos 1.13 adds an opt-in <code>cluster.network.cni.flannel.kubeNetworkPoliciesEnabled</code>; do not turn it on during the hops. It would suddenly enforce all 185 policies in the cluster and needs its own plan.</li>
+<li><strong>NetworkPolicies are not enforced</strong> (plain Flannel, no policy engine). Do not turn on Talos’ opt-in <code>kubeNetworkPoliciesEnabled</code>, and do not start the <a href="./enable-network-policy-enforcement.html">enforcement rollout</a>, while a node upgrade is in flight: it would suddenly enforce every policy in the cluster and has its own plan.</li>
 <li><strong>Backups first.</strong> Do not start until backups are proven: a fresh <code>velero backup</code> <code>Completed</code> and a scratch-namespace restore (see <a href="./restore-from-a-backup.html">Restore From a Backup</a>). <code>kubectl get backupstoragelocation -n velero</code> must show <code>Available</code>; the default location is Garage (a single-replica StatefulSet that will itself be rescheduled by drains).</li>
 <li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing (checked on all three workers with the credential tuppr mounts). Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>

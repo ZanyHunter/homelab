@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-1cdf3ab9.js";
+            window.path_to_searchindex_js = "../searchindex-84288af9.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-a4cef727.js"></script>
+        <script src="../toc-3adc3795.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,7 +182,62 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="networkpolicies-and-pod-security-admission"><a class="header" href="#networkpolicies-and-pod-security-admission">NetworkPolicies and Pod Security Admission</a></h1>
-<p>Every namespace this repo manages is default-deny on both ingress and egress, with explicit allow rules for only the traffic that’s actually needed — and carries an explicit, justified Pod Security Admission (PSA) level instead of the cluster’s implicit unrestricted default. Both are Tofu-managed <code>kubernetes_network_policy</code>/namespace-label resources, living in whichever unit already owns that namespace (<code>core-addons</code>, <code>backup</code>, <code>keycloak-infra</code>, <code>keycloak-realm</code>, <code>observability</code>) — no new Terragrunt unit or <code>dependency</code> wiring needed, since every cross-namespace rule below references another namespace purely by its automatic <code>kubernetes.io/metadata.name</code> label, not a Terragrunt output.</p>
+<p>Every namespace this repo manages is default-deny on both ingress and egress, with explicit allow rules for only the traffic that’s actually needed — and carries an explicit, justified Pod Security Admission (PSA) level instead of the cluster’s implicit unrestricted default. Namespaces owned by a Tofu unit get <code>kubernetes_network_policy</code>/namespace-label resources in that unit (<code>core-addons</code>, <code>backup</code>, <code>keycloak-infra</code>, <code>keycloak-realm</code>, <code>observability</code>); the apps under <code>apps/</code> carry <code>network-policies.yaml</code> in their <code>base/</code>. Every cross-namespace rule below references another namespace purely by its automatic <code>kubernetes.io/metadata.name</code> label, not a Terragrunt output.</p>
+<blockquote>
+<p><strong>Status: the policies are not enforced yet.</strong> The CNI is plain Flannel, which has no policy engine, so every NetworkPolicy in the cluster is accepted by the API and ignored by the dataplane. Found by opening a TCP connection from a pod in <code>homepage</code> to the <code>vaultwarden</code> Service despite default-deny policies in both namespaces. The earlier “verified against real functionality” claims in this page’s history only proved the apps worked, not that anything was blocked. <a href="../guides/enable-network-policy-enforcement.html">Enable NetworkPolicy Enforcement</a> is the rollout; the policy set was audited and corrected beforehand because a set that has never been enforced always has gaps (see <a href="#what-the-audit-found">What the audit found</a>).</p>
+</blockquote>
+<hr>
+<h2 id="the-engine-kube-network-policies-deployed-by-this-repo"><a class="header" href="#the-engine-kube-network-policies-deployed-by-this-repo">The engine: kube-network-policies, deployed by this repo</a></h2>
+<p>Recommended and staged in <code>apps/kube-system/</code>: <a href="https://github.com/kubernetes-sigs/kube-network-policies">kubernetes-sigs/kube-network-policies</a> <strong>v1.2.0</strong> as a DaemonSet next to Flannel, managed by ArgoCD. Flannel keeps doing the networking; the agent adds an nftables/NFQUEUE hook that judges the first packet of every new connection of pods selected by some policy (<code>pkg/dataplane/controller.go</code>: “network policies are applied ONLY at the time the connection is initiated”). Flannel’s own docs name it as the supported way to add policy (<a href="https://github.com/flannel-io/flannel/blob/master/Documentation/netpol.md">flannel <code>netpol.md</code></a>).</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Node reboots</th><th>Talos / Tofu change</th><th>Verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>kube-network-policies v1.2.0 via GitOps (chosen)</strong></td><td>none</td><td>none</td><td>Adds one DaemonSet. Fail-open by default (<code>--fail-open=true</code>): if the agent stops, the nfqueue rule bypasses and traffic flows. Rollback is deleting the DaemonSet. Can be switched on node by node. Newest fixes.</td></tr>
+<tr><td>Talos’ <code>kubeNetworkPoliciesEnabled</code> (<a href="https://docs.siderolabs.com/kubernetes-guides/cni/flannel">docs</a>)</td><td>none, but needs the bootstrap manifests re-synced (<code>upgrade-k8s</code>) and a machine-config change through Tofu</td><td><code>KubeFlannelCNIConfig</code> document or legacy <code>cluster.network.cni.flannel</code>; <code>talos_version</code> in <code>env.hcl</code> is still <code>v1.12.0</code>, so the patch has to be written for a config version that predates the option</td><td>Same engine, older: Talos 1.14.8 hard-codes <code>KubeNetworkPoliciesVersion = "v1.1.2"</code> (<a href="https://github.com/siderolabs/talos/blob/v1.14.8/pkg/machinery/constants/constants.go">constants.go</a>) and mounts no NRI socket (<a href="https://github.com/siderolabs/talos/issues/15189">siderolabs/talos#15189</a>), so new pods have an unenforced window. v1.1.3 fixed replies of connections that predate the agent being dropped (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/418">#418</a>) and node-initiated probe packets (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/417">#417</a>); v1.2.0 closed the pod-start window (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/452">#452</a>). Talos <code>main</code> is on v1.1.3. Revisit once a Talos release ships v1.2.0 or later.</td></tr>
+<tr><td>Replace Flannel with Cilium</td><td>every pod on every node restarts; a six-node Talos cut-over took a planned window (<a href="https://stdout.adegoodyer.com/posts/flannel-to-cilium-in-an-hour">field report</a>)</td><td><code>cluster.network.cni.name: none</code> (and optionally <code>proxy.disabled</code>), Helm install (<a href="https://docs.siderolabs.com/kubernetes-guides/cni/deploying-cilium">Sidero guide</a>, <a href="https://docs.cilium.io/en/stable/installation/k8s-install-talos-linux">Cilium on Talos</a>)</td><td>Best long-term feature set (audit mode, Hubble), but it rebuilds the dataplane under a live production cluster with MetalLB L2, Ceph RBD stalls and single-replica databases, and has no instant rollback. Disproportionate for enforcing 194 L3/L4 policies.</td></tr>
+<tr><td>Cilium chaining on Flannel (<a href="https://blog.zwindler.fr/en/2026/03/15/flannel-and-networkpolicies-how-to-add-support-with-cilium-in-cni-chaining-mode">blog walk-through</a>)</td><td>pods restart to pick up the chained CNI config</td><td>CNI config surgery on Talos’ managed Flannel</td><td>Unsupported shape on Talos, two moving datapaths. Rejected.</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Why not Talos’ built-in switch.</strong> It is the same agent, minus fixes this cluster needs, behind a machine-config change that touches all control planes and needs a manifest re-sync. Deploying the agent ourselves gives a pinned digest, GitOps rollback and a per-node canary. When Talos ships a recent enough agent, switching is one <code>KubeFlannelCNIConfig</code> field plus deleting <code>apps/kube-system/</code>.</p>
+<p><strong>Why the agent lives in <code>kube-system</code>.</strong> The ApplicationSet derives each app’s namespace from its directory name, and <code>kube-system</code> already runs the privileged <code>kube-flannel</code> and <code>kube-proxy</code> DaemonSets. A dedicated namespace would have been a fifth <code>privileged</code> one for a single DaemonSet.</p>
+<p><strong>Why <code>apps/kube-system/</code> has no <code>overlays/prod</code>.</strong> The ApplicationSet only discovers <code>apps/*/overlays/prod</code>, and merging that overlay is what turns enforcement on for all 36 namespaces. The staged directory is inert until the user adds it in a separate PR (see the guide).</p>
+<h3 id="what-enforcement-looks-like-to-a-policy-author"><a class="header" href="#what-enforcement-looks-like-to-a-policy-author">What enforcement looks like to a policy author</a></h3>
+<p>These are consequences of how the agent hooks packets, and they decide what a correct policy is. The first three are why the audit found real gaps.</p>
+<ul>
+<li><strong>Rules are judged after kube-proxy’s DNAT.</strong> Ports are the pod’s container ports and destinations are pod or node IPs, never Service ClusterIPs/ports. <code>allow-webhook-ingress</code> on <code>443</code> never matched a webhook listening on <code>10250</code>; <code>10.96.0.1/32:443</code> never matched the API server, which is <code>192.168.160.3-5:6443</code> (this is also why <a href="https://github.com/cert-manager/cert-manager/pull/9753">cert-manager’s own best-practice values added port 6443</a>). Keep the ClusterIP rule next to the real one only for engines that evaluate before DNAT.</li>
+<li><strong><code>ipBlock</code> matches pod IPs.</strong> <code>0.0.0.0/0:443</code> also reaches port 443 of every pod. Internet-egress rules in this repo <code>except</code> the pod CIDR (<code>10.244.0.0/16</code>) and anything that must reach an in-cluster HTTPS backend (Keycloak through ingress-nginx) has its own <code>namespaceSelector</code> rule.</li>
+<li><strong><code>hostNetwork</code> pods are outside policy</strong>, and their endpoints are node IPs. Prometheus scraping node-exporter and the kubelet, and anything calling the API server, needs an <code>ipBlock</code> rule over the node subnet. v1.2.0 skips <code>hostNetwork</code> pods when selecting; v1.1.x enrolled the node IP of every namespace-wide default-deny’s <code>hostNetwork</code> pods (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/380">#380</a>), which is one more reason not to run an old agent here.</li>
+<li><strong>Node-originated root traffic is accepted</strong> (<code>meta skuid 0</code>): kubelet probes, <code>kubectl port-forward</code>/<code>exec</code> need no rule. The API server runs as uid 65534 and is judged, so admission webhooks need the node-subnet ingress rule.</li>
+<li><strong>Existing connections are not judged at first.</strong> The agent runs <code>--strict-mode</code> (default), which re-evaluates established connections at most once an hour, so a wrong policy can surface up to an hour after the agent starts. The guide’s canary soak is sized to that.</li>
+<li><strong>Denials are logged</strong> at default verbosity as <code>Packet verdict ... verdict="deny" src=... dst=... srcPod=ns/pod dstPod=ns/pod direction=...</code>; <code>external</code> means an IP that is not a pod.</li>
+<li><strong>Fail-open.</strong> With the default <code>--fail-open=true</code> a stopped agent leaves its nftables rules in place but the queue rule has the <code>bypass</code> flag, so traffic passes. Stale rules disappear on reboot or when an agent starts again.</li>
+</ul>
+<h2 id="what-the-audit-found"><a class="header" href="#what-the-audit-found">What the audit found</a></h2>
+<p>The full per-namespace table (required flow, covering policy, gap) is the <a href="../reference/network-policy-audit.html">NetworkPolicy Audit</a>. The corrections it made, all inert until enforcement and safe to apply first:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Problem</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>API server egress (argocd, cert-manager, external-secrets, metallb, monitoring, tuppr, velero, ceph-csi, csi-nfs)</td><td>ClusterIP <code>10.96.0.1:443</code> rule only</td><td>add node subnet <code>:6443</code></td></tr>
+<tr><td>ingress-nginx</td><td>no API server egress, no admission-webhook ingress</td><td>both added (8443 for the webhook)</td></tr>
+<tr><td>Webhook ingress (cert-manager, external-secrets, metallb)</td><td>Service port 443 instead of container ports 10250/10250/9443</td><td>per-namespace port map</td></tr>
+<tr><td>monitoring</td><td>no rule for API server, node-exporter <code>:9100</code>, CoreDNS <code>:9153</code>, operator webhook</td><td>added</td></tr>
+<tr><td>cloudflared</td><td>edge connection is <code>7844/TCP</code>, rule allowed <code>443</code> only</td><td><code>allow-edge-egress</code></td></tr>
+<tr><td>cert-manager</td><td>DNS-01 self check queries authoritative nameservers on 53</td><td><code>allow-dns01-self-check-egress</code></td></tr>
+<tr><td>ceph-csi-rbd</td><td>provisioner needs OSD/mgr ports as well as the monitors</td><td><code>allow-ceph-osd-egress</code></td></tr>
+<tr><td>arr-stack / media-requests</td><td>Seerr to Sonarr/Radarr had an egress rule but no ingress rule; Seerr had no route to TMDB</td><td>added both</td></tr>
+<tr><td>matrix-livekit</td><td>lk-jwt-service validates tokens against the homeserver’s public hostname</td><td>egress to ingress-nginx</td></tr>
+<tr><td>every <code>0.0.0.0/0</code> internet rule</td><td>also matched every pod</td><td>pod CIDR excepted</td></tr>
+</tbody>
+</table>
+</div>
+<p>Features that stop working by design once enforced (documented intent, deliberately left closed): changedetection.io and Mealie URL fetching, Jellyfin online metadata, Immich version checks and first-time model downloads, Vaultwarden icons/HIBP/push, Synapse push-gateway calls, Actual bank sync. Decide per app before enforcing; opening one is a pod-scoped <code>443</code> rule like Pinchflat’s.</p>
 <hr>
 <h2 id="the-base-pattern"><a class="header" href="#the-base-pattern">The base pattern</a></h2>
 <p>Every namespace gets three policies layered together (NetworkPolicies are additive — multiple policies selecting the same pods union their rules, they don’t override each other):</p>
@@ -194,8 +249,8 @@
 <p>Specific cross-namespace traffic gets its own additional policy, e.g. <code>velero</code>’s egress to <code>minio:9000</code> matched by an ingress rule on the <code>minio</code> side, or <code>ingress-nginx</code>’s ingress from anywhere on <code>80</code>/<code>443</code> since it’s the cluster’s actual entry point, not just another backend.</p>
 <h2 id="two-rules-worth-knowing-about"><a class="header" href="#two-rules-worth-knowing-about">Two rules worth knowing about</a></h2>
 <ul>
-<li><strong>Anything that calls the apiserver directly</strong> (ArgoCD’s application-controller, cert-manager, Velero, csi-driver-nfs, kube-state-metrics, MetalLB’s controller, Prometheus itself) needs egress to <code>10.96.0.1/32:443</code> — the in-cluster <code>kubernetes.default.svc</code> ClusterIP. It’s stable and has no pod selector to match against, hence an <code>ipBlock</code> instead of a namespace/pod selector.</li>
-<li><strong>Admission/conversion webhooks</strong> (<code>cert-manager-webhook</code>, <code>metallb-webhook-service</code>) need ingress on their port from the control-plane node subnet — not from any pod, since the apiserver calls webhooks directly from a control-plane node’s real IP, which a <code>namespaceSelector</code>/<code>podSelector</code> can’t express. Scoped via <code>var.network_cidr</code> (this environment’s <code>env.hcl</code> value — <code>192.168.160.0/27</code> for prod, <code>192.168.160.32/27</code> for dev), threaded into <code>core-addons</code>/<code>observability</code> rather than hardcoded, since a single literal here would have silently been wrong for whichever environment applied second.</li>
+<li><strong>Anything that calls the apiserver directly</strong> (ArgoCD’s application-controller, cert-manager, Velero, ingress-nginx, kube-state-metrics, MetalLB’s controller, Prometheus itself, tuppr) needs egress to the control-plane node subnet on <code>6443</code> — what the <code>kubernetes.default.svc</code> ClusterIP (<code>10.96.0.1:443</code>) is DNAT’ed to before a policy engine sees the packet. Not a pod, hence an <code>ipBlock</code> instead of a namespace/pod selector. The ClusterIP rule stays beside it for engines that evaluate before DNAT.</li>
+<li><strong>Admission/conversion webhooks</strong> (<code>cert-manager-webhook</code>, <code>metallb-webhook-service</code>, <code>external-secrets-webhook</code>, ingress-nginx’s admission webhook, the Prometheus operator, tuppr) need ingress on the webhook’s <strong>container</strong> port from the control-plane node subnet — not from any pod, since the apiserver calls webhooks directly from a control-plane node’s real IP, which a <code>namespaceSelector</code>/<code>podSelector</code> can’t express. Scoped via <code>var.network_cidr</code> (this environment’s <code>env.hcl</code> value), threaded into <code>core-addons</code>/<code>observability</code>/<code>backup</code> rather than hardcoded.</li>
 </ul>
 <h2 id="pod-security-admission-what-landed-where-and-why"><a class="header" href="#pod-security-admission-what-landed-where-and-why">Pod Security Admission: what landed where, and why</a></h2>
 <div class="table-wrapper">
@@ -219,10 +274,15 @@
 <li><strong>This repo’s own custom <code>install-ksops</code> initContainer</strong> (on ArgoCD’s repo-server, added when GitOps/ksops was wired up) had no <code>securityContext</code> at all — the one real gap keeping the <code>argocd</code> namespace off <code>restricted</code>, easy to miss since it’s not part of any upstream chart’s own defaults.</li>
 </ul>
 <h2 id="verifying-its-actually-enforced"><a class="header" href="#verifying-its-actually-enforced">Verifying it’s actually enforced</a></h2>
+<p>Listing the objects proves nothing: the API accepts a NetworkPolicy whether or not an engine implements it. The only proof is a connection that has to fail:</p>
+<pre><code class="language-bash">kubectl -n homepage run np-probe --rm -i --restart=Never --image=busybox:1.37 \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"np-probe","image":"busybox:1.37","command":["sh","-c","sleep 3; wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+</code></pre>
+<p>The probe pod inherits <code>homepage</code>’s default-deny, so once enforced <code>exit=1</code> (timeout) is the correct answer; <code>exit=0</code> is the bug this page opens with. The <code>sleep 3</code> matters: an older agent does not judge a pod’s first second.</p>
 <pre><code class="language-bash">kubectl get networkpolicy -A
 kubectl get ns -o custom-columns=NAME:.metadata.name,ENFORCE:.metadata.labels."pod-security\.kubernetes\.io/enforce"
 </code></pre>
-<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. Beyond that, this round was verified against real functionality per namespace, not just “the policy applied”: a real Velero backup completing against the NetworkPolicy-restricted MinIO target, a real login through Keycloak (both directly and through the full oauth2-proxy OIDC flow), Grafana/Prometheus/Loki/Alertmanager all still working (including a real Discord alert delivery), and ArgoCD staying Synced/Healthy through a forced resync (proving the repo-server’s GitHub egress rule, not just cached state).</p>
+<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against MinIO, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.</p>
 
                     </main>
 

@@ -12,14 +12,7 @@ Most apps have their own OIDC support — configure them directly against the Ke
 
 **Native OIDC apps**: add a new `keycloak_openid_client` resource in `tofu/modules/keycloak-realm/main.tf` — copy `keycloak_openid_client.immich` as a starting point (`access_type = "CONFIDENTIAL"`, `standard_flow_enabled = true`, and the app's actual callback URL(s) in `valid_redirect_uris`). Issuer URL the app needs to be configured with:
 
-{{#tabs global="domain" }}
-{{#tab name="Production" }}
 `https://keycloak.thepugh.family/realms/homelab`
-{{#endtab }}
-{{#tab name="Development" }}
-`https://keycloak.dev.thepugh.family/realms/homelab`
-{{#endtab }}
-{{#endtabs }}
 
 If the app needs to know who's a platform admin (e.g. to grant a superuser role, the way Paperless-ngx does), attach the reusable `groups` optional client scope (`keycloak_openid_client_optional_scopes`) the same way ArgoCD/Grafana/Paperless do, and have the app request it.
 
@@ -43,7 +36,7 @@ No manual `terragrunt output -raw` + hand-carry step (#42) — the secret reache
 
 Create `apps/my-app/base/` with a `kustomization.yaml` and whatever manifests the app needs. Anywhere a value differs by environment (hostname, StorageClass name), use a placeholder token instead of a real value (`__APP_HOSTNAME__`, `__KEYCLOAK_HOSTNAME__`, `__STORAGE_CLASS_CEPH__`, `__STORAGE_CLASS_NFS__`).
 
-Then create `apps/my-app/overlays/<env>/` **for every environment that currently exists** (today: `dev` and `prod`, even though prod is unapplied scaffolding) — each just `env-values.yaml` (a `ConfigMap` of that environment's real values) and `kustomization.yaml` (`resources: [../../base, env-values.yaml]` plus a `replacements:` block wiring each value to its placeholder token). See [GitOps: App-of-Apps and Secrets](../explanation/gitops-app-of-apps.md#environment-specific-values) for exactly how `replacements:` works.
+Then create `apps/my-app/overlays/<env>/` **for every environment that currently exists** (today: just `prod`) — each just `env-values.yaml` (a `ConfigMap` of that environment's real values) and `kustomization.yaml` (`resources: [../../base, env-values.yaml]` plus a `replacements:` block wiring each value to its placeholder token). See [GitOps: App-of-Apps and Secrets](../explanation/gitops-app-of-apps.md#environment-specific-values) for exactly how `replacements:` works.
 
 Set `enableServiceLinks: false` on every pod spec — Kubernetes auto-injects Docker-links-style `<SVCNAME>_PORT` env vars per Service in the namespace, which has genuinely collided with an app's own same-named config key before (see [Self-Hosted Apps](../explanation/self-hosted-apps.md)'s Actual Budget gotcha).
 
@@ -89,7 +82,7 @@ Local Bash sessions don't have `kustomize`/`ksops` installed — only ArgoCD's r
 POD=$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server -o jsonpath='{.items[0].metadata.name}')
 kubectl cp apps/ argocd/"$POD":/tmp/test-build -c repo-server
 kubectl exec -n argocd "$POD" -c repo-server -- \
-  kustomize build --enable-alpha-plugins --enable-exec /tmp/test-build/apps/my-app/overlays/dev
+  kustomize build --enable-alpha-plugins --enable-exec /tmp/test-build/apps/my-app/overlays/prod
 kubectl exec -n argocd "$POD" -c repo-server -- rm -rf /tmp/test-build
 ```
 

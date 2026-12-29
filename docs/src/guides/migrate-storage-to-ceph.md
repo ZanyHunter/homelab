@@ -16,7 +16,7 @@ Kubernetes doesn't support changing a bound PVC's `storageClassName`, and simply
 ## Verification
 
 ```bash
-kubectl get storageclass ceph-rbd-dev
+kubectl get storageclass ceph-rbd-prod
 kubectl get pods -n ceph-csi-rbd
 ```
 

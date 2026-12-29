@@ -2,14 +2,7 @@
 
 An offline-capable reference mirror (#53), reachable at:
 
-{{#tabs global="domain" }}
-{{#tab name="Production" }}
 `https://wikipedia.thepugh.family`
-{{#endtab }}
-{{#tab name="Development" }}
-`https://wikipedia.dev.thepugh.family`
-{{#endtab }}
-{{#endtabs }}
 
 [Kiwix](https://kiwix.org) (the ZIM file format + `kiwix-serve`) is the standard modern approach to this — simpler and lighter than a real MediaWiki + XML-dump mirror, and the one actively-maintained option of the three approaches surveyed (Nginx caching proxy, Kiwix, MediaWiki/XOWA). It gets its own page rather than folding into [Self-Hosted Apps](./self-hosted-apps.md), the same reasoning as [Immich](./immich.md): its shape is genuinely different from the SQLite/Postgres-plus-NFS pattern every other app in this repo follows — no database at all, no SSO, and a scheduled content-refresh mechanism unique to this app.
 
@@ -26,9 +19,9 @@ Kiwix publishes Wikipedia in three flavors — Maxi (full articles + images), no
 | Wikivoyage (English) | Maxi | ~1GB |
 | Wikiquote (English) | Maxi | ~1GB |
 
-~162GB at rest. Project Gutenberg and Stack Exchange were deliberately left out of this bundle entirely (not just out of dev's smaller subset below): both are structured very differently from the Wikimedia-family ZIMs above (Gutenberg splits into dozens of per-LCC-subject files, Stack Exchange is one file per site — `serverfault.com`, `superuser.com`, etc.) and would need their own scope decision rather than folding in blindly.
+~162GB at rest. Project Gutenberg and Stack Exchange were deliberately left out of this bundle entirely : both are structured very differently from the Wikimedia-family ZIMs above (Gutenberg splits into dozens of per-LCC-subject files, Stack Exchange is one file per site — `serverfault.com`, `superuser.com`, etc.) and would need their own scope decision rather than folding in blindly.
 
-This full six-series table is what **prod** carries. **Dev deliberately carries less** — see the per-environment section below.
+This full six-series table is what prod carries.
 
 ## No database, no Ceph, no backup
 
@@ -67,11 +60,11 @@ kubectl create job wikipedia-updater-manual-$(date +%Y%m%d%H%M%S) \
 
 Watch it with `kubectl get pods -n wikipedia -l job-name=<the job name above> -w`; each `sync-*`/`reindex-*` init container's own logs are available via `kubectl logs -n wikipedia <pod> -c <container-name>` while it runs. The Job name only needs to be unique within the namespace, so any timestamp suffix avoiding a collision with a prior manual run is fine.
 
-## Per-environment scope: prod gets everything, dev doesn't
+## Updater structure and sizing
 
-Testing this app is genuinely useful on dev, but permanently carrying prod's full ~162GB bundle there just to do so isn't — a dev-only cluster shouldn't need 150GB+ of storage for one app it's not the source of truth for. `apps/wikipedia/base/updater-cronjob.yaml` lists all twelve `sync-*`/`reindex-*` steps (one pair per series) as `initContainers`, plus a single trivial always-present main container (`done`, just `curl` running `true` — Kubernetes Jobs require at least one non-init container) rather than promoting the last series' own `reindex` step into that role. That structural choice is what makes per-environment subsetting clean: **prod's overlay makes no changes at all** (all twelve steps run), while **dev's overlay (`overlays/dev/kustomization.yaml`) adds a `patches:` block** that strategic-merge-deletes eight of the twelve init containers by name (`$patch: delete`), leaving only `sync-wikiquote`/`reindex-wikiquote`/`sync-wikivoyage`/`reindex-wikivoyage` — the two smallest series, ~2GB total, already proven live end-to-end. `reindex.sh`'s own prune loop iterates over all six series' prefixes regardless of environment; for a series that was never downloaded on a given environment, the glob simply matches nothing and the loop no-ops, so it needed no environment-specific change at all.
+`apps/wikipedia/base/updater-cronjob.yaml` lists all twelve `sync-*`/`reindex-*` steps (one pair per series) as `initContainers`, plus a single trivial always-present main container (`done`, just `curl` running `true` — Kubernetes Jobs require at least one non-init container) rather than promoting the last series' own `reindex` step into that role. That structural choice keeps subsetting clean: an overlay can strategic-merge-delete init containers by name (`$patch: delete`) to carry fewer series without changing anything else. Prod's overlay makes no changes (all twelve steps run). `reindex.sh`'s own prune loop iterates over all six series' prefixes; for a series that was never downloaded, the glob simply matches nothing and the loop no-ops.
 
-The PVC's size is environment-specific too, via the same `env-values.yaml`/`replacements:` mechanism already used for hostnames and StorageClass names (a new `pvc-size` key, substituted into `data-pvc.yaml`'s `__DATA_PVC_SIZE__` token): 320Gi for prod's full bundle, 5Gi for dev's two-series subset. Since Kubernetes PVCs can only grow, never shrink, moving dev from its original 320Gi (provisioned before this split existed) down to 5Gi needed the PVC deleted and recreated, not just reapplied — safe here since `nfs-dev`'s StorageClass has `reclaimPolicy: Delete` (the backing NFS subdirectory is actually removed, not orphaned) and this app's data is a re-fetchable cache to begin with.
+The PVC's size comes from the `env-values.yaml`/`replacements:` mechanism already used for hostnames and StorageClass names (a `pvc-size` key, substituted into `data-pvc.yaml`'s `__DATA_PVC_SIZE__` token): 320Gi in prod for the full bundle. Kubernetes PVCs can only grow, never shrink, so shrinking one means deleting and recreating it — safe for this app since the `nfs-prod` StorageClass has `reclaimPolicy: Delete` and the data is a re-fetchable cache.
 
 ## Four real gotchas found live deploying Kiwix
 
@@ -82,4 +75,4 @@ The PVC's size is environment-specific too, via the same `env-values.yaml`/`repl
 
 ## Verification
 
-Verified live on dev, including the final per-environment-scoped shape (not just an earlier intermediate version): the Deployment reaches `1/1 Running` with an empty `library.xml` written by its own init container (confirmed via container logs matching a local Docker reproduction exactly), the Ingress/TLS certificate come up cleanly (`kubectl get certificate` `READY: True`, a real `HTTP 200` from the hostname), and — after the PVC was deleted and recreated at dev's final 5Gi size — a manually-triggered run of the scoped-down `CronJob` (just the `sync-wikiquote`/`reindex-wikiquote`/`sync-wikivoyage`/`reindex-wikivoyage` steps) reached `Completed` cleanly, with both series downloaded (passing size checks against their own `.meta4` metadata), both entries present in `library.xml`, and both titles confirmed live via `kiwix-serve`'s own `/catalog/v2/entries` endpoint. `df -h` inside the pod confirmed real usage (~4.5Gi of the 5Gi PVC) matching the two-series footprint, not the earlier six-series one. Dev's `Application` in ArgoCD has not yet picked this up via a real sync (verified via direct `kubectl apply`, this repo's established pre-PR pattern) — that happens automatically once this change merges to `development`. Prod has never had this app applied at all; whoever applies it there gets the full six-series bundle with no further changes needed, since prod's overlay carries no scope-reducing patch.
+Verified live on dev (since retired), including a scoped-down two-series run: the Deployment reached `1/1 Running` with an empty `library.xml` written by its own init container (confirmed via container logs matching a local Docker reproduction exactly), the Ingress/TLS certificate came up cleanly, and a manually-triggered run of the `CronJob` reached `Completed` cleanly, with the downloaded series passing size checks against their own `.meta4` metadata, present in `library.xml`, and confirmed live via `kiwix-serve`'s own `/catalog/v2/entries` endpoint. Prod gets the full six-series bundle.

@@ -21,4 +21,4 @@ Node names are the keys of `k8s_nodes` for that environment (see its `env.hcl`).
 
 After the last node, run an untargeted `terragrunt plan` — it should show no changes.
 
-Apply dev first and watch it for a day before touching prod; prod's `terragrunt` commands are run by the operator only.
+Prod's `terragrunt` commands are run by the operator only.

@@ -52,7 +52,7 @@ Apply the add-on PRs (`core-addons` stages) before the Kubernetes steps that nee
 
 ## One-time setup
 
-1. **talosconfig.** `~/.talos/config` only holds the retired `dev` context. Create one for prod: `cd tofu/live/prod/talos-cluster && terragrunt output -raw talosctl_config > ~/.talos/prod.yaml && chmod 600 ~/.talos/prod.yaml && export TALOSCONFIG=~/.talos/prod.yaml`. It holds the admin client key: never commit or paste it.
+1. **talosconfig.** `~/.talos/config` may only hold a stale context from the retired dev cluster. Create one for prod: `cd tofu/live/prod/talos-cluster && terragrunt output -raw talosctl_config > ~/.talos/prod.yaml && chmod 600 ~/.talos/prod.yaml && export TALOSCONFIG=~/.talos/prod.yaml`. It holds the admin client key: never commit or paste it.
 2. **talosctl binaries.** Keep one per hop (`curl -fL https://github.com/siderolabs/talos/releases/download/v1.11.6/talosctl-linux-amd64 -o ~/bin/talosctl-1.11.6 && chmod +x ~/bin/talosctl-1.11.6`). The installed client is v1.12.0. Use the binary that matches the version the cluster is running when you run `talosctl upgrade`, and the one matching the new version for `upgrade-k8s`; `talosctl version` prints both sides, and a skew complaint means switch binary.
 3. **Node variables** (used below):
    ```bash

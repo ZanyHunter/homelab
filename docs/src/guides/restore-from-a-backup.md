@@ -21,7 +21,7 @@ velero restore describe <restore-name>
 kubectl get all -n <namespace>
 ```
 
-This was verified end-to-end while standing up Velero: a namespace with a test `ConfigMap` was backed up, the namespace was deleted outright, and `velero restore create --from-backup ... --wait` brought the namespace and the `ConfigMap`'s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a `ceph-rbd-dev` PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.
+This was verified end-to-end while standing up Velero: a namespace with a test `ConfigMap` was backed up, the namespace was deleted outright, and `velero restore create --from-backup ... --wait` brought the namespace and the `ConfigMap`'s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a `ceph-rbd-<env>` PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.
 
 To prove every annotated volume restores without touching live data, use [Run a Restore Drill](./restore-drill.md).
 

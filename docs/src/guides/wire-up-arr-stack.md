@@ -51,8 +51,8 @@ curl -s -b /tmp/cookies.txt -H "Referer: http://localhost:8080" \
 '
 ```
 
-- `<POD_CIDR>`: the cluster's pod network (dev: `10.244.0.0/16` — get any cluster's via `kubectl get nodes -o jsonpath='"'"'{range .items[*]}{.spec.podCIDR}{"\n"}{end}'"'"'` and take the common supernet). This is what lets qBittorrent trust `X-Forwarded-For` from ingress-nginx instead of seeing every request as coming from ingress-nginx's own pod IP.
-- `<ENV_NETWORK_CIDR>`: that environment's `network_cidr` from `env.hcl` (dev: `192.168.160.32/27`) — the real LAN/VPN subnet browser clients connect from.
+- `<POD_CIDR>`: the cluster's pod network (`10.244.0.0/16` on this cluster — get any cluster's via `kubectl get nodes -o jsonpath='"'"'{range .items[*]}{.spec.podCIDR}{"\n"}{end}'"'"'` and take the common supernet). This is what lets qBittorrent trust `X-Forwarded-For` from ingress-nginx instead of seeing every request as coming from ingress-nginx's own pod IP.
+- `<ENV_NETWORK_CIDR>`: that environment's `network_cidr` from `env.hcl` (prod: `192.168.160.0/27`) — the real LAN/VPN subnet browser clients connect from.
 - `bypass_auth_subnet_whitelist` needs **both** CIDRs, comma-separated — found live that `<ENV_NETWORK_CIDR>` alone never matched. Checking ingress-nginx's own access log for a failed request showed its `$remote_addr` was already a pod-network address (`10.244.6.1`, not a real LAN IP) by the time it reached ingress-nginx — something upstream (most likely kube-proxy/MetalLB's default SNAT behavior for `externalTrafficPolicy: Cluster`) masks the real client IP before ingress-nginx ever sees it, so that's also what ends up in `X-Forwarded-For`. Include `<POD_CIDR>` in the whitelist too (not just the trusted-proxies-list field above) to match what's actually observed.
 - `save_path`: qBittorrent's own "default save path" preference — mounting the `arr-downloads` PVC at `/media/Downloads` doesn't automatically tell qBittorrent to save there; this is a separate internal setting.
 - Pick `<NEW_PERMANENT_PASSWORD>` yourself (e.g. `openssl rand -base64 24 | tr -d '=+/' | head -c 24`) — Sonarr/Radarr's download-client login (step 4) needs a password that doesn't rotate on every pod restart.
@@ -100,7 +100,7 @@ curl -s -X POST http://localhost:18989/api/v3/downloadclient \
 
 Same shape for Radarr on `http://localhost:17878/api/v3/downloadclient` with `<RADARR_API_KEY>`, `movieCategory: "radarr"`, `recentMoviePriority`/`olderMoviePriority` instead of the `tv*` field names.
 
-`qbittorrent.arr-downloader.svc.cluster.local` is the in-cluster Service DNS name — identical in every environment regardless of dev/prod, since it resolves within whichever cluster `kubectl` is pointed at.
+`qbittorrent.arr-downloader.svc.cluster.local` is the in-cluster Service DNS name — identical in every environment, since it resolves within whichever cluster `kubectl` is pointed at.
 
 **Verify it actually works, not just that it saved** — force a fresh health check and confirm no `RemotePathMappingCheck`/connection errors:
 
@@ -193,6 +193,6 @@ curl -s "http://localhost:19696/api/v1/search?query=ubuntu&type=search&indexerId
   -H "X-Api-Key: <PROWLARR_API_KEY>" | python3 -c "import json,sys; print(len(json.load(sys.stdin)), 'results')"
 ```
 
-Confirmed live on dev: 185 real results with real seeder counts across all configured indexers.
+Confirmed live (on the since-retired dev cluster): 185 real results with real seeder counts across all configured indexers.
 
 Not covered by this guide: an actual end-to-end grab (searching for a real show/movie in Sonarr/Radarr's own UI, sending it to qBittorrent, and confirming the completed download gets hardlinked into `/media/Movies` or `/media/TV Shows`) — this exercises the same wiring set up here, just through each app's own UI instead of its API.

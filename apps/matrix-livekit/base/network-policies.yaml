@@ -105,8 +105,35 @@ spec:
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
+            # An ipBlock also matches pod IPs; without the exception this
+            # rule would reach port 443 of every pod in the cluster.
+            except: ["10.244.0.0/16"]
       ports:
         - port: 443
           protocol: TCP
         - port: 3478
           protocol: UDP
+---
+# lk-jwt-service validates the OpenID token a client presents against the
+# homeserver in the token's server name (LIVEKIT_FULL_ACCESS_HOMESERVERS), over
+# that homeserver's public hostname: the well-known lookup on the apex and the
+# federation openid/userinfo call on the matrix hostname. Both resolve to
+# ingress-nginx's LoadBalancer IP and are DNAT'ed to an ingress-nginx pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-lk-jwt-ingress-nginx-egress
+  namespace: matrix-livekit
+spec:
+  podSelector:
+    matchLabels:
+      app: lk-jwt-service
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - port: 443
+          protocol: TCP

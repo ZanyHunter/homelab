@@ -783,14 +783,19 @@ resource "kubernetes_network_policy" "allow_same_namespace" {
 }
 
 # csi-driver-nfs, ceph-csi-rbd, metallb-system, argocd (application-controller),
-# cert-manager (+ its webhook, via the CRD conversion path), and
-# external-secrets (watches ExternalSecret/ClusterSecretStore CRs and mints
-# short-lived ServiceAccount tokens via TokenRequest) all watch/write
-# Kubernetes objects directly.
+# cert-manager (+ its webhook, via the CRD conversion path), external-secrets
+# (watches ExternalSecret/ClusterSecretStore CRs and mints short-lived
+# ServiceAccount tokens via TokenRequest) and ingress-nginx (watches Ingresses,
+# Services and EndpointSlices) all watch/write Kubernetes objects directly.
+#
+# The kubernetes.default Service (10.96.0.1:443) is DNAT'ed by kube-proxy to
+# the control-plane node IPs on 6443 before a policy engine sees the packet,
+# so the rule that matters is node subnet:6443. The ClusterIP rule is kept for
+# engines that evaluate before the DNAT.
 resource "kubernetes_network_policy" "allow_apiserver_egress" {
   for_each = {
     for k, v in local.core_addons_namespaces : k => v
-    if contains(["csi_driver_nfs", "ceph_csi_rbd", "metallb_system", "argocd", "cert_manager", "external_secrets"], k)
+    if contains(["csi_driver_nfs", "ceph_csi_rbd", "metallb_system", "argocd", "cert_manager", "external_secrets", "ingress_nginx"], k)
   }
 
   metadata {
@@ -813,17 +818,41 @@ resource "kubernetes_network_policy" "allow_apiserver_egress" {
         protocol = "TCP"
       }
     }
+    egress {
+      to {
+        ip_block {
+          cidr = var.network_cidr
+        }
+      }
+      ports {
+        port     = "6443"
+        protocol = "TCP"
+      }
+    }
   }
 }
 
 # The apiserver calls admission/conversion webhooks directly from a
 # control-plane node's real IP, not from a pod — no podSelector to match,
 # hence an ipBlock over the node subnet. Needed by cert-manager-webhook,
-# metallb-webhook-service, and external-secrets-webhook specifically.
+# metallb-webhook-service, external-secrets-webhook and ingress-nginx's
+# admission webhook specifically.
+#
+# The port is the container port the Service's targetPort resolves to, not the
+# Service's 443: policies are evaluated after kube-proxy's DNAT.
+locals {
+  webhook_ingress_ports = {
+    metallb_system   = "9443"
+    cert_manager     = "10250"
+    external_secrets = "10250"
+    ingress_nginx    = "8443"
+  }
+}
+
 resource "kubernetes_network_policy" "allow_webhook_ingress" {
   for_each = {
     for k, v in local.core_addons_namespaces : k => v
-    if contains(["metallb_system", "cert_manager", "external_secrets"], k)
+    if contains(keys(local.webhook_ingress_ports), k)
   }
 
   metadata {
@@ -842,18 +871,20 @@ resource "kubernetes_network_policy" "allow_webhook_ingress" {
         }
       }
       ports {
-        port     = "443"
+        port     = local.webhook_ingress_ports[each.key]
         protocol = "TCP"
       }
     }
   }
 }
 
-# cert-manager, argocd's repo-server (git clone over HTTPS), argocd-server's
-# OIDC calls to Keycloak's external hostname (#32 — resolves back through
-# ingress-nginx's LoadBalancer IP, within this 0.0.0.0/0 range), cloudflared's
-# outbound-only connection to Cloudflare's edge (#33/#39), and (below)
-# ingress-nginx's outbound proxying all need real internet egress.
+# cert-manager (ACME + Cloudflare API), argocd's repo-server (git clone over
+# HTTPS) and cloudflared's calls to Cloudflare's API all need real internet
+# egress. The pod network is excepted: an ipBlock matches pod IPs too, so
+# without the exception 0.0.0.0/0 would also reach port 443 of every pod in
+# the cluster. Anything that must reach an in-cluster HTTPS backend (argocd's
+# and Grafana's OIDC calls to Keycloak through ingress-nginx, cloudflared)
+# has its own namespace-selector rule.
 resource "kubernetes_network_policy" "allow_internet_egress" {
   for_each = {
     for k, v in local.core_addons_namespaces : k => v
@@ -872,7 +903,71 @@ resource "kubernetes_network_policy" "allow_internet_egress" {
     egress {
       to {
         ip_block {
-          cidr = "0.0.0.0/0"
+          cidr   = "0.0.0.0/0"
+          except = [var.pod_cidr]
+        }
+      }
+      ports {
+        port     = "443"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# cert-manager's DNS-01 self check queries the zone's authoritative
+# nameservers directly (the default; --dns01-recursive-nameservers-only is
+# unset), so the controller needs DNS to arbitrary public servers on top of the
+# cluster resolver.
+resource "kubernetes_network_policy" "cert_manager_allow_dns01_self_check_egress" {
+  metadata {
+    name      = "allow-dns01-self-check-egress"
+    namespace = kubernetes_namespace.cert_manager.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "cert-manager" }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr   = "0.0.0.0/0"
+          except = [var.pod_cidr]
+        }
+      }
+      ports {
+        port     = "53"
+        protocol = "UDP"
+      }
+      ports {
+        port     = "53"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# argocd-server's OIDC calls to Keycloak's external hostname (#32) resolve to
+# ingress-nginx's LoadBalancer IP and are DNAT'ed to an ingress-nginx pod.
+resource "kubernetes_network_policy" "argocd_allow_ingress_nginx_egress" {
+  metadata {
+    name      = "allow-ingress-nginx-egress"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "argocd-server" }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = kubernetes_namespace.ingress_nginx.metadata[0].name }
         }
       }
       ports {
@@ -953,7 +1048,7 @@ resource "kubernetes_network_policy" "ingress_nginx_allow_backend_egress" {
     egress {
       to {
         ip_block {
-          cidr = "10.244.0.0/16"
+          cidr = var.pod_cidr
         }
       }
     }
@@ -1002,6 +1097,36 @@ resource "kubernetes_network_policy" "csi_driver_nfs_allow_server_egress" {
         ip_block {
           cidr = "0.0.0.0/0"
         }
+      }
+    }
+  }
+}
+
+# ceph-csi's provisioner (the only pod network pod here; the node plugin is
+# hostNetwork and not subject to policy) creates and deletes RBD images through
+# librbd, which talks to the OSDs and mgr as well as the monitors. Ceph's
+# default daemon port range is 6800-7568; the Ceph public network is the /24
+# of the first monitor unless var.ceph.public_network says otherwise.
+resource "kubernetes_network_policy" "ceph_csi_rbd_allow_osd_egress" {
+  metadata {
+    name      = "allow-ceph-osd-egress"
+    namespace = kubernetes_namespace.ceph_csi_rbd.metadata[0].name
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr = coalesce(var.ceph.public_network, "${join(".", slice(split(".", split(":", var.ceph.monitors[0])[0]), 0, 3))}.0/24")
+        }
+      }
+      ports {
+        port     = "6800"
+        end_port = 7568
+        protocol = "TCP"
       }
     }
   }
@@ -1307,6 +1432,36 @@ resource "kubernetes_deployment" "cloudflared" {
             }
           }
         }
+      }
+    }
+  }
+}
+
+# cloudflared connects out to Cloudflare's edge on 7844 (TCP for the http2
+# transport it is pinned to, UDP for quic), not 443; 443 is only the API and
+# update endpoints covered by allow-internet-egress.
+resource "kubernetes_network_policy" "cloudflared_allow_edge_egress" {
+  count = var.public_ingress_enabled ? 1 : 0
+
+  metadata {
+    name      = "allow-edge-egress"
+    namespace = kubernetes_namespace.cloudflared[0].metadata[0].name
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr   = "0.0.0.0/0"
+          except = [var.pod_cidr]
+        }
+      }
+      ports {
+        port     = "7844"
+        protocol = "TCP"
       }
     }
   }

@@ -121,8 +121,37 @@ spec:
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
+            # An ipBlock also matches pod IPs; without the exception this
+            # rule would reach port 443 of every pod in the cluster.
+            except: ["10.244.0.0/16"]
       ports:
         - port: 443
+          protocol: TCP
+---
+# The ingress side of Seerr's calls to Sonarr and Radarr
+# (apps/media-requests/base/network-policies.yaml has the egress side). Ports
+# are the containers' own: policies are evaluated after kube-proxy's DNAT.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-media-requests-namespace-ingress
+  namespace: arr-stack
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["sonarr", "radarr"]
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: media-requests
+      ports:
+        - port: 8989
+          protocol: TCP
+        - port: 7878
           protocol: TCP
 ---
 # Cross-namespace pod-to-pod egress: Sonarr/Radarr call qBittorrent's Web

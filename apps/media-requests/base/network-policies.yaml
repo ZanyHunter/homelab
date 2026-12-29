@@ -79,6 +79,31 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx
 ---
+# Seerr's search, discovery and request details all come from TMDB
+# (api.themoviedb.org) and its image CDN, so it cannot do its job without
+# internet egress. Scoped to Seerr's pod and 443 only, same shape as Pinchflat's
+# rule (apps/youtube-archiver/base/network-policies.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-seerr-internet-egress
+  namespace: media-requests
+spec:
+  podSelector:
+    matchLabels:
+      app: seerr
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            # An ipBlock also matches pod IPs; without the exception this
+            # rule would reach port 443 of every pod in the cluster.
+            except: ["10.244.0.0/16"]
+      ports:
+        - port: 443
+          protocol: TCP
+---
 # Cross-namespace pod-to-pod egress: Seerr calls Sonarr's and Radarr's APIs
 # directly to submit requests -- third use of the MAS<->Synapse precedent
 # (apps/matrix-mas/base/), also used by Sonarr/Radarr -> qBittorrent

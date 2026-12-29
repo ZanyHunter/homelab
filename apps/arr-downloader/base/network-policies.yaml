@@ -139,6 +139,9 @@ spec:
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
+            # An ipBlock also matches pod IPs; the torrent pod must not reach
+            # any other pod (DNS has its own rule).
+            except: ["10.244.0.0/16"]
 ---
 # New shape #2: cross-namespace pod-to-pod traffic, second use of the
 # precedent Matrix Authentication Service established (apps/matrix-mas/base/

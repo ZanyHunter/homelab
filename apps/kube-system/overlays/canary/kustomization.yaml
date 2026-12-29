@@ -1,0 +1,27 @@
+# Applied by hand with `kubectl apply -k` for the node-by-node canary of
+# docs/src/guides/enable-network-policy-enforcement.md; not deployed by the
+# ApplicationSet (it only discovers overlays/prod). A pod is enforced exactly
+# when its node runs the agent, so adding node names to `values` widens
+# enforcement one node at a time.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+patches:
+  - target:
+      kind: DaemonSet
+      name: kube-network-policies
+    patch: |-
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - k8s-node-02

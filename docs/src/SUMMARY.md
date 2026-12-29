@@ -13,6 +13,7 @@
 - [Migrate Storage to Ceph](./guides/migrate-storage-to-ceph.md)
 - [Grant Platform-Admin Access](./guides/grant-platform-admin-access.md)
 - [Wire Up the *arr Stack](./guides/wire-up-arr-stack.md)
+- [Enable NetworkPolicy Enforcement](./guides/enable-network-policy-enforcement.md)
 - [Resize Cluster Nodes](./guides/resize-cluster-nodes.md)
 - [Upgrade Talos and Kubernetes](./guides/upgrade-talos-and-kubernetes.md)
 
@@ -25,6 +26,7 @@
 - [Repository Layout](./reference/repository-layout.md)
 - [NFS Export Settings](./reference/nfs-export-settings.md)
 - [Deployed Apps](./reference/deployed-apps.md)
+- [NetworkPolicy Audit](./reference/network-policy-audit.md)
 
 # Explanation
 

@@ -23,7 +23,7 @@ variable "grafana_oidc_client_secret" {
 
 variable "domain_name" {
   type        = string
-  description = "Domain suffix for this environment (e.g. dev.thepugh.family) — drives every hostname/redirect URI this unit manages (sso-demo, the demo user's email, and the argocd/grafana clients' valid_redirect_uris). See tofu/modules/network/variables.tf's domain_name for the full picture."
+  description = "Domain suffix for this environment (e.g. thepugh.family) — drives every hostname/redirect URI this unit manages (sso-demo, the demo user's email, and the argocd/grafana clients' valid_redirect_uris). See tofu/modules/network/variables.tf's domain_name for the full picture."
 }
 
 variable "keycloak_secrets_namespace" {

@@ -22,9 +22,9 @@ resource "helm_release" "csi_driver_nfs" {
 
 resource "kubernetes_storage_class" "nfs" {
   metadata {
-    # Named after the cluster (e.g. "nfs-dev", "nfs-prod") since this config is
-    # reused across clusters that each point at their own dedicated NFS export —
-    # see var.nfs_storage.
+    # Named after the cluster (e.g. "nfs-prod") since this config is reusable
+    # across clusters that each point at their own dedicated NFS export — see
+    # var.nfs_storage.
     name = "nfs-${var.cluster_name}"
     annotations = {
       "storageclass.kubernetes.io/is-default-class" = "true"
@@ -50,9 +50,8 @@ resource "kubernetes_storage_class" "nfs" {
 
   # No subDir parameter: the driver creates one subdirectory per PV under this
   # share automatically, which is exactly what root-squash being disabled on
-  # the dev export (see docs/src/reference/nfs-export-settings.md)
-  # was for — the same should apply to whatever export var.nfs_storage points at
-  # for other clusters.
+  # the export (see docs/src/reference/nfs-export-settings.md) was for — the
+  # same should apply to whatever export var.nfs_storage points at.
   parameters = {
     server = var.nfs_storage.server
     share  = var.nfs_storage.share
@@ -600,10 +599,9 @@ resource "kubernetes_secret" "sops_age_key" {
 # overlays/<env>/ per existing environment and pushing, no Tofu change and
 # no manual `kubectl apply`/`argocd app create` needed. The generator
 # matches only *this* environment's overlay (apps/*/overlays/${var.cluster_name}),
-# since dev/prod are entirely separate clusters/ArgoCD installs — each only
-# ever syncs its own overlay, never the other's. path[1] (not
-# path.basename, which would resolve to "dev"/"prod" here) picks out the
-# app-name path segment regardless of overlay depth — see
+# since each environment is a separate cluster/ArgoCD install that only ever
+# syncs its own overlay. path[1] (not path.basename, which would resolve to
+# the environment name here) picks out the app-name path segment regardless of overlay depth — see
 # docs/src/explanation/gitops-app-of-apps.md for the base/overlays
 # structure and the checklist for adding a new app or a new environment.
 resource "helm_release" "argocd_apps" {
@@ -1176,17 +1174,8 @@ resource "kubernetes_network_policy" "ceph_csi_rbd_allow_monitor_egress" {
 # NetworkPolicy chain LAN traffic already goes through. See
 # docs/src/explanation/public-ingress.md for the full design.
 #
-# Gated entirely on var.public_ingress_enabled (false for dev): only prod is
-# meant to be publicly exposed long-term. Dev's exposure proved the whole
-# mechanism works end-to-end (including surfacing the Universal SSL and
-# Keycloak redirect_uri gotchas documented below and in 14-public-ingress.md)
-# and was explicitly temporary — the user has an existing Immich elsewhere
-# at photos.thepugh.family they're migrating to a legacy domain before prod
-# is ever stood up, so dev standing up its own conflicting public presence
-# in the meantime isn't worth the redirect_uri/hostname-split complexity it
-# creates. The module code stays generic (env.hcl-driven, not dev-specific)
-# so prod can flip this on later with no code change, same as every other
-# environment-specific value in this repo.
+# Gated entirely on var.public_ingress_enabled, so an environment that
+# shouldn't be publicly exposed gets zero public-ingress resources.
 resource "kubernetes_namespace" "cloudflared" {
   count = var.public_ingress_enabled ? 1 : 0
 
@@ -1229,14 +1218,13 @@ data "cloudflare_zero_trust_tunnel_cloudflared_token" "this" {
 }
 
 # Public hostnames live one level under public_apex_domain (thepugh.family),
-# not under domain_name (dev.thepugh.family) — Cloudflare's free Universal
-# SSL only covers *.thepugh.family (one level), not *.dev.thepugh.family
-# (two), so a hostname built from domain_name gets no valid edge certificate
-# at all and every browser sees a raw TLS handshake failure before any
-# request reaches the tunnel. Found live: photos.dev.thepugh.family worked
-# over plain HTTP but failed HTTPS with ERR_SSL_VERSION_OR_CYPHER_MISMATCH.
-# public_hostname_suffix keeps dev/prod from colliding on the same public
-# hostname for the same app once prod is real.
+# not under domain_name when that is itself a subdomain of the apex —
+# Cloudflare's free Universal SSL only covers *.thepugh.family (one level),
+# not a second level below it, so a hostname built from such a domain_name
+# gets no valid edge certificate at all and every browser sees a raw TLS
+# handshake failure before any request reaches the tunnel (found live as
+# ERR_SSL_VERSION_OR_CYPHER_MISMATCH). public_hostname_suffix keeps two
+# environments from colliding on the same public hostname for the same app.
 locals {
   public_hostnames         = { for app in var.public_apps : app.hostname => "${app.hostname}${var.public_hostname_suffix}.${var.public_apex_domain}" }
   keycloak_public_hostname = "keycloak${var.public_hostname_suffix}.${var.public_apex_domain}"

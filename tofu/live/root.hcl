@@ -33,15 +33,11 @@ locals {
       # own ceph-rbd pool (#28) — see docs/src/guides/deploy-from-scratch.md
       # for the bootstrap command. Not Tofu-generated, unlike most secrets
       # here: it's Ceph's own internal auth system, which this repo's Tofu
-      # providers have no resource for. Keyed by cluster_name (dev/prod each
-      # get their own CephX auth entity against their own pool, so they need
-      # their own key here too) — core-addons selects its own environment's
-      # entry via var.cluster_name. try() so a not-yet-bootstrapped
-      # environment's units (e.g. before its own first apply reaches the
-      # CephX pause) don't hard-fail resolving a sibling environment's
+      # providers have no resource for. Keyed by cluster_name — core-addons
+      # selects its own environment's entry via var.cluster_name. try() so a
+      # not-yet-bootstrapped environment's units don't hard-fail resolving a
       # missing key.
       ceph_rbd_client_key = {
-        dev  = try(data.sops_file.secrets.data["ceph_rbd_client_key.dev"], "")
         prod = try(data.sops_file.secrets.data["ceph_rbd_client_key.prod"], "")
       }
     }

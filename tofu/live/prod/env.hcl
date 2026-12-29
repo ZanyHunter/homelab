@@ -1,18 +1,15 @@
-# Real, applied environment (stood up as part of the dev/prod VLAN reorg —
-# see CLAUDE.md's History). Prod took over VLAN 1601 / 192.168.160.0/27, the
-# exact range dev used to occupy — its Unifi network object was already
-# named "K8s-Cluster-Prod" (a leftover from before dev/prod were split
-# apart), so this reorg is what makes that name actually true. Dev moved to
-# a new, same-sized block (VLAN 1602 / 192.168.160.32/27) to make room.
+# The live environment: VLAN 1601 / 192.168.160.0/27.
 locals {
   network_cidr = "192.168.160.0/27"
   vlan_id      = 1601
   network_name = "K8s-Cluster-Prod"
-  # The real domain, bare apex — no longer collides with dev now that dev
-  # moved to its own dev.thepugh.family suffix (#10). Drives every ingress
-  # hostname/OIDC redirect URI the same way dev's does.
+  # The real domain, bare apex (#10). Drives every ingress hostname/OIDC
+  # redirect URI.
   domain_name = "thepugh.family"
-  # Static, not the MetalLB-assigned live value — see dev's env.hcl for why.
+  # Static, not the MetalLB-assigned live value: core-addons pins
+  # ingress-nginx's Service to this exact IP via the
+  # metallb.universe.tf/loadBalancerIPs annotation instead of letting
+  # MetalLB assign it dynamically.
   ingress_ip = "192.168.160.9"
 
   cluster = {
@@ -20,16 +17,13 @@ locals {
     endpoint        = "192.168.160.2" # Floating control-plane VIP (Talos-managed) — first address after the gateway
     gateway         = "192.168.160.1"
     talos_version   = "v1.12.0"
-    proxmox_cluster = "homelab" # same 3 physical Proxmox nodes as dev (unresolved question from #21: shared hardware capacity)
+    proxmox_cluster = "homelab"
     # Must equal the live Kubernetes version; update it right after every `talosctl upgrade-k8s`.
     kubernetes_version = "1.36.8"
   }
 
-  # Mirrors dev's node_resources shape/values for consistency — see dev's
-  # env.hcl for the reasoning. Running both dev and prod at these sizes
-  # simultaneously on the same 3 physical hosts is the same unresolved
-  # shared-hardware-capacity question noted on `cluster` above; revisit
-  # before prod is ever actually applied.
+  # Control planes carry no scheduled workloads but need enough memory to keep
+  # etcd healthy; workers need real headroom for whatever runs there.
   node_resources = {
     cpu_type = "x86-64-v3"
     controlplane = {
@@ -89,10 +83,8 @@ locals {
     share  = "/mnt/Main/k8s-prod"
   }
 
-  # Same physical Ceph cluster as dev (shared hardware — see cluster.proxmox_cluster
-  # below), so fsid/monitors are identical; only the pool name is env-scoped so
-  # dev/prod don't collide on the same physical cluster. Pool itself doesn't exist
-  # yet — created when prod's talos-cluster unit is actually applied.
+  # The pool name is env-scoped so environments sharing the physical Ceph
+  # cluster never collide on one.
   ceph = {
     pool_name  = "k8s-prod-rbd"
     cluster_id = "d783e88c-059c-4549-8b14-54ec5625add4"
@@ -109,16 +101,13 @@ locals {
     revision = "main"
   }
 
-  # Same zone (thepugh.family) as dev's cloudflare_zone_id, since prod's
-  # domain_name is the real apex itself rather than a subdomain — same
-  # account/zone, just the one Cloudflare account this repo has.
+  # prod's domain_name is the real apex itself, so this is the apex's own zone.
   cloudflare_account_id = "7eee532c0b49dbdd2f93dcb13de9df7a"
   cloudflare_zone_id    = "f57b43e69b149c9be3483b4452f483d4"
   cloudflared_version   = "2026.12.0"
   # No suffix needed — prod's own domain_name is already the bare apex, so
-  # there's no Universal SSL coverage gap to work around (unlike dev's
-  # "-dev" suffix — see the comment on public_hostnames in
-  # core-addons/main.tf).
+  # there's no Universal SSL coverage gap to work around (see the comment on
+  # public_hostnames in core-addons/main.tf).
   public_apex_domain     = "thepugh.family"
   public_hostname_suffix = ""
 
@@ -156,19 +145,14 @@ locals {
   # Real-time calling's LiveKit SFU (#72) — a static MetalLB IP (free within
   # this environment's own lb-pool-range, apps/cluster-addons/overlays/prod/
   # env-values.yaml) for its single-port UDP mux Service.
-  # matrix_calls_public_udp_forward stays false even in prod until calling
-  # is actually verified working on dev first and deliberately promoted
-  # beyond LAN/VPN testing — not flipped on as part of this same rollout.
+  # matrix_calls_public_udp_forward stays false until calling is deliberately
+  # promoted beyond LAN/VPN use.
   matrix_calls_udp_ip             = "192.168.160.10"
   matrix_calls_public_udp_forward = false
 
 
   ksops_version = "4.5.1"
 
-  # Same node names/vm_id-prefix dev used to have on this exact address
-  # block — freed by dev's destroy as part of this reorg. Dev's own nodes
-  # moved to a disjoint vm_id band (16020-16025) on its new subnet to avoid
-  # colliding with these, since both environments share third octet 160.
   k8s_nodes = {
     "k8s-ctrl-00" = {
       proxmox_node  = "pve-node-0"

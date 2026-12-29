@@ -69,3 +69,16 @@ docs/
     explanation/          # architecture and design-decision writeups
   book/               # gitignored build output — `mdbook build docs` to generate locally
 ```
+
+## `.github/`
+
+```
+.github/
+  workflows/
+    docs.yml            # builds the book; deploys it and per-PR previews to gh-pages
+    validate.yml        # pre-merge checks (see "Pre-merge validation" in the GitOps page)
+  scripts/
+    validate-tofu.sh    # tofu fmt -check + init/validate for every tofu/modules/* unit
+    render-apps.sh      # kustomize-builds every apps/*/overlays/prod, flags leftover __TOKEN__s
+    validate-apps.sh    # render-apps.sh + kubeconform
+```

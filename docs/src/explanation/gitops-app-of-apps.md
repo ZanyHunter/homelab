@@ -63,6 +63,17 @@ kubectl exec -n argocd "$POD" -c repo-server -- rm -rf /tmp/test-build
 
 This uses the exact same binaries (and the exact same in-cluster age key) ArgoCD itself uses at sync time — a stronger check than anything a local `kustomize`/`sops` install could give, and the only way to test the ksops decryption path without actually syncing.
 
+## Pre-merge validation (CI)
+
+Merging to `main` deploys, so `.github/workflows/validate.yml` checks every pull request (and every push to `main`) before that happens. It needs no secrets: not the age key, and no cluster, Proxmox, Unifi or Cloudflare credentials. Each check is a script that runs the same way locally (`mise exec -- .github/scripts/<script>`).
+
+- **Tofu** (`validate-tofu.sh`): `tofu fmt -check` over `tofu/modules`, then `tofu init -backend=false` and `tofu validate` for every module, in a throwaway copy. The `locals` Terragrunt generates from `tofu/secrets.enc.yaml` (`secrets_tf` in `tofu/live/root.hcl`) are extracted from `root.hcl` and added to the copy, so modules that reference them validate without decrypting anything.
+- **Manifests** (`validate-apps.sh`, `render-apps.sh`): `kubectl kustomize apps/<app>/overlays/prod` for every app, failing on a build error or on any `__TOKEN__` placeholder the overlay's `replacements:` left behind. The ksops plugin and age key aren't available, so in the throwaway copy each ksops generator is replaced by the encrypted `*.enc.yaml` files it lists (minus their `sops:` metadata). sops only encrypts leaf values, so those render as Secrets with the real kind, name and namespace and `ENC[...]` values; the log names every generator swapped this way. The output is then checked with `kubeconform -strict` against the Kubernetes schemas for the pinned `kubectl` version and the [datreeio CRDs-catalog](https://github.com/datreeio/CRDs-catalog) for CRDs. There is no blanket `-ignore-missing-schemas`: a kind with no schema fails the run, and the script lists the three kinds it skips (`CustomResourceDefinition`, and tuppr's `TalosUpgrade`/`KubernetesUpgrade`, whose catalog schema predates the fields `apps/tuppr` sets).
+- **Docs**: `mdbook build docs`.
+- **Workflows**: `actionlint`.
+
+What CI does not do: `tofu plan` (it needs decrypted provider credentials and a live Proxmox/Unifi/Cloudflare, so it stays a local step the operator runs against prod), render `overlays/dev`, or prove secrets decrypt, since ksops itself is only exercised by Argo CD. The checks are not set as required status checks in the repository ruleset.
+
 ## ksops: encrypted manifests under apps/
 
 ArgoCD's repo-server has [ksops](https://github.com/viaduct-ai/kustomize-sops) installed (patched in via `helm_release.argocd`'s values in `tofu/modules/core-addons/main.tf`: an init container copies the `ksops`/`kustomize` binaries into the repo-server, overriding the built-in `kustomize`), and is handed the same age private key already used for `tofu/secrets.enc.yaml` (mounted from a `kubernetes_secret.sops_age_key`, itself sourced from `~/.config/sops/age/keys.txt` — see `CLAUDE.md`'s "Secrets management"). This means any `kustomization.yaml` under `apps/` can reference a `ksops` generator to decrypt SOPS-encrypted files at sync time, the same way `tofu/secrets.enc.yaml` gets decrypted at plan time.

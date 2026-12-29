@@ -1,0 +1,99 @@
+name: Validate
+
+# Merging to main deploys through Argo CD, so everything here runs on the PR
+# first. None of it needs the age key or any cluster, Proxmox, Unifi or
+# Cloudflare credential, and none should be given one: `tofu plan` needs
+# decrypted provider credentials and stays a local step run by the operator.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Tool versions come from mise.toml; mise-action installs only what each job
+  # lists in install_args.
+  TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.tofu-plugin-cache
+
+jobs:
+  tofu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: "opentofu"
+
+      - name: Cache OpenTofu providers
+        uses: actions/cache@v4
+        with:
+          path: .tofu-plugin-cache
+          key: tofu-providers-${{ hashFiles('tofu/modules/**/*.tf') }}
+          restore-keys: tofu-providers-
+
+      - name: fmt and validate every module
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          .github/scripts/validate-tofu.sh
+
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: "kubectl kubeconform yq"
+
+      - name: Cache kubeconform schemas
+        uses: actions/cache@v4
+        with:
+          path: .kubeconform-cache
+          key: kubeconform-${{ hashFiles('mise.toml') }}
+          restore-keys: kubeconform-
+
+      - name: Render apps/*/overlays/prod and validate
+        env:
+          KUBECONFORM_CACHE: ${{ github.workspace }}/.kubeconform-cache
+        run: |
+          mkdir -p "$KUBECONFORM_CACHE"
+          .github/scripts/validate-apps.sh
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same tool list and reason as docs.yml: cargo:mdbook-tabs needs the
+      # pinned rust listed explicitly.
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: "mdbook rust cargo:mdbook-tabs"
+
+      - name: Build book
+        run: mdbook build docs
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jdx/mise-action@v4
+        with:
+          install_args: "actionlint"
+
+      - name: Lint workflows
+        run: actionlint

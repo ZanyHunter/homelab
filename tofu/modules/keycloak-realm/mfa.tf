@@ -190,4 +190,14 @@ resource "keycloak_authentication_execution" "mfa_optional_otp" {
 resource "keycloak_authentication_bindings" "homelab" {
   realm_id     = keycloak_realm.homelab.id
   browser_flow = keycloak_authentication_flow.browser_mfa.alias
+
+  # Bind only once every execution and its config exists, and unbind first on destroy.
+  depends_on = [
+    keycloak_authentication_execution.mfa_optional_otp,
+    keycloak_authentication_execution_config.mfa_enforced_role,
+    keycloak_authentication_execution_config.mfa_enforced_passkey,
+    keycloak_authentication_execution_config.mfa_optional_role,
+    keycloak_authentication_execution_config.mfa_optional_passkey,
+    keycloak_group_roles.platform_admins_immich_admin,
+  ]
 }

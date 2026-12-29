@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -199,7 +199,7 @@
 <p><code>apps/immich/base/immich.yaml</code> is a <strong>pinned <code>helm template</code> render</strong> of <code>oci://ghcr.io/immich-app/immich-charts/immich</code>, not something rendered live at ArgoCD sync time. Two reasons:</p>
 <ol>
 <li>Kustomize’s <code>helmCharts:</code> inflator has a real, currently-unresolved bug pulling OCI charts (<a href="https://github.com/kubernetes-sigs/kustomize/issues/4381">kubernetes-sigs/kustomize#4381</a>, <a href="https://github.com/argoproj/argo-cd/issues/21257">argoproj/argo-cd#21257</a>) — the underlying <code>helm pull --repo oci://...</code> invocation it generates is invalid. Not worth building on a currently-broken combination.</li>
-<li>It’s the same “avoid third-party chart pinning risk” reasoning already used for Postgres and MinIO elsewhere in this repo (see <code>tofu/modules/backup/main.tf</code>’s MinIO note) — just applied to a whole chart instead of a single container.</li>
+<li>It’s the same “avoid third-party chart pinning risk” reasoning already used for Postgres elsewhere in this repo (see <code>tofu/modules/keycloak-infra/main.tf</code>’s Postgres note) — just applied to a whole chart instead of a single container.</li>
 </ol>
 <p>The file’s header comment has the exact values used and the upgrade procedure. Redis is the chart’s own bundled Valkey (<code>valkey.enabled: true</code>) — trivial/ephemeral, not worth hand-rolling separately, unlike Postgres.</p>
 <p><strong>A real gotcha found live</strong>: neither the <code>immich-server</code> nor <code>immich-machine-learning</code> images ship a built-in non-root user, and <code>restricted</code> Pod Security Admission requires an explicit non-root declaration regardless — the first deploy attempt failed with a real <code>container has runAsNonRoot and image will run as root</code> on both. Fixed with an arbitrary <code>runAsUser: 1000</code>/<code>fsGroup: 1000</code> (not any specific image UID — there isn’t one to match) applied globally via <code>defaultPodOptions</code>. Root-squash is disabled on the NFS export (same as elsewhere in this repo), so the exact UID writing to the media PVC doesn’t matter.</p>

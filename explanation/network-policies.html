@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -243,9 +243,9 @@
 <ol>
 <li><strong><code>default-deny-all</code></strong> — empty pod selector, both <code>Ingress</code>/<code>Egress</code> policy types, no rules. Everything else is an <em>additional</em> allow on top of this.</li>
 <li><strong><code>allow-dns-egress</code></strong> — every pod needs to resolve DNS; egress to <code>kube-system</code> on <code>53/UDP</code>+<code>53/TCP</code>.</li>
-<li><strong><code>allow-same-namespace</code></strong> — ingress+egress between pods in the same namespace. Applied to <em>every</em> namespace by default, not judged case-by-case per pod — found live on the very first namespace tackled (<code>minio</code>) that even a namespace that looks single-pod can have a same-namespace helper (MinIO’s own post-install “make bucket” Job talking to the MinIO Service) that’s easy to miss ahead of time. Without this rule, that kind of gap doesn’t fail loudly; it just hangs.</li>
+<li><strong><code>allow-same-namespace</code></strong> — ingress+egress between pods in the same namespace. Applied to <em>every</em> namespace by default, not judged case-by-case per pod — found live on the very first namespace tackled (the since-retired <code>minio</code>) that even a namespace that looks single-pod can have a same-namespace helper (MinIO’s own post-install “make bucket” Job talking to the MinIO Service) that’s easy to miss ahead of time. Without this rule, that kind of gap doesn’t fail loudly; it just hangs.</li>
 </ol>
-<p>Specific cross-namespace traffic gets its own additional policy, e.g. <code>velero</code>’s egress to <code>minio:9000</code> matched by an ingress rule on the <code>minio</code> side, or <code>ingress-nginx</code>’s ingress from anywhere on <code>80</code>/<code>443</code> since it’s the cluster’s actual entry point, not just another backend.</p>
+<p>Specific cross-namespace traffic gets its own additional policy, e.g. <code>velero</code>’s egress to <code>garage:3900</code> matched by an ingress rule on the <code>garage</code> side, or <code>ingress-nginx</code>’s ingress from anywhere on <code>80</code>/<code>443</code> since it’s the cluster’s actual entry point, not just another backend.</p>
 <h2 id="two-rules-worth-knowing-about"><a class="header" href="#two-rules-worth-knowing-about">Two rules worth knowing about</a></h2>
 <ul>
 <li><strong>Anything that calls the apiserver directly</strong> (ArgoCD’s application-controller, cert-manager, Velero, ingress-nginx, kube-state-metrics, MetalLB’s controller, Prometheus itself, tuppr) needs egress to the control-plane node subnet on <code>6443</code> — what the <code>kubernetes.default.svc</code> ClusterIP (<code>10.96.0.1:443</code>) is DNAT’ed to before a policy engine sees the packet. Not a pod, hence an <code>ipBlock</code> instead of a namespace/pod selector. The ClusterIP rule stays beside it for engines that evaluate before DNAT.</li>
@@ -259,8 +259,8 @@
 </thead>
 <tbody>
 <tr><td><code>metallb-system</code>, <code>csi-driver-nfs</code>, <code>monitoring</code></td><td><code>privileged</code></td><td>Each runs a DaemonSet doing real host-level things — <code>hostNetwork</code>/<code>hostPID</code> (MetalLB’s speaker, node-exporter) or real <code>mount(2)</code> syscalls and <code>hostPath</code> log mounts (csi-driver-nfs’s node-plugin, Alloy). <code>baseline</code> already forbids all of these outright; there’s no tightening available while these components exist.</td></tr>
-<tr><td><code>argocd</code>, <code>cert-manager</code>, <code>ingress-nginx</code>, <code>keycloak</code>, <code>sso-demo</code></td><td><code>restricted</code></td><td>Every chart involved already ships a <code>restricted</code>-compliant <code>securityContext</code> by default, or came within one or two explicit fields of it.</td></tr>
-<tr><td><code>minio</code>, <code>velero</code></td><td><code>baseline</code></td><td>The main workload in both passes <code>restricted</code> cleanly with an explicit <code>containerSecurityContext</code> — but a one-shot Helm hook Job in each (MinIO’s <code>makeBucketJob</code>/<code>makeUserJob</code>, Velero’s pre-upgrade <code>velero-upgrade-crds</code>) either doesn’t expose enough of a <code>securityContext</code> value to satisfy <code>restricted</code>, or hits a kubelet-level check requiring an explicit <code>runAsUser</code> the hook’s own chart values don’t support setting. PSA applies namespace-wide, so the whole namespace stays at <code>baseline</code> rather than patching around a values schema gap for a Job that only runs once per install/upgrade.</td></tr>
+<tr><td><code>argocd</code>, <code>cert-manager</code>, <code>garage</code>, <code>ingress-nginx</code>, <code>keycloak</code>, <code>sso-demo</code></td><td><code>restricted</code></td><td>Every chart involved already ships a <code>restricted</code>-compliant <code>securityContext</code> by default, or came within one or two explicit fields of it.</td></tr>
+<tr><td><code>velero</code></td><td><code>privileged</code></td><td>Originally <code>baseline</code> (alongside the since-retired <code>minio</code> namespace), since a one-shot Helm hook Job in each didn’t expose enough of a <code>securityContext</code> to reach <code>restricted</code>. Now <code>privileged</code>: File System Backup’s <code>node-agent</code> DaemonSet needs real host-level access to every pod’s volume path (see <a href="./backup-and-restore.html">Backup and Restore</a>).</td></tr>
 </tbody>
 </table>
 </div>
@@ -281,7 +281,7 @@
 <pre><code class="language-bash">kubectl get networkpolicy -A
 kubectl get ns -o custom-columns=NAME:.metadata.name,ENFORCE:.metadata.labels."pod-security\.kubernetes\.io/enforce"
 </code></pre>
-<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against MinIO, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.</p>
+<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against the S3 backend, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.</p>
 
                     </main>
 

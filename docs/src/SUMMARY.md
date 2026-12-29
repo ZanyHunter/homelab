@@ -10,6 +10,7 @@
 - [Expose an App Publicly](./guides/expose-an-app-publicly.md)
 - [Public Exposure Readiness Checklist](./guides/public-exposure-readiness-checklist.md)
 - [Restore From a Backup](./guides/restore-from-a-backup.md)
+- [Run a Restore Drill](./guides/restore-drill.md)
 - [Migrate Storage to Ceph](./guides/migrate-storage-to-ceph.md)
 - [Grant Platform-Admin Access](./guides/grant-platform-admin-access.md)
 - [Enroll a Second Factor](./guides/enroll-second-factor.md)

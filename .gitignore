@@ -4,3 +4,5 @@ secrets.auto.tfvars
 *.tfstate*
 .claude/settings.local.json
 tofu/state/
+restore-drill-logs/
+

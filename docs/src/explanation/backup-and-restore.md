@@ -52,3 +52,5 @@ Verified live on dev: a File System Backup of a Ceph-backed volume (a 40MB rando
 Since Velero's own `BackupStorageLocation` points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (`terragrunt run --all apply` after `terragrunt run --all destroy`, or onto new hardware) that reconnects to the *same* NFS export will have a working, populated `BackupStorageLocation` again as soon as `helm_release.velero` applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply.
 
 For the actual restore commands (and the real backup → delete → restore round-trip this was verified against), see the [Restore From a Backup](../guides/restore-from-a-backup.md) guide.
+
+**Only one restore has ever been proven end to end (see above), while 17 volumes in 15 namespaces are backed up.** [Run a Restore Drill](../guides/restore-drill.md) restores each of them into a throwaway `drill-<app>` namespace on prod, verifies the data and cleans up; it is how a backup change or a new annotated app gets proven.

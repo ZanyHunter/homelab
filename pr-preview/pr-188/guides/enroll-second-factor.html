@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-67702d62.js";
+            window.path_to_searchindex_js = "../searchindex-41f9c8f0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-a4cef727.js"></script>
@@ -218,10 +218,13 @@
 </div>
 
 <ol>
+<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code. Do this first.</li>
 <li><strong>Signing in</strong> → <strong>Passkey</strong> → <em>Set up a passkey</em>. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).</li>
-<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code.</li>
 <li>Sign out and back in once to check it works.</li>
 </ol>
+<blockquote>
+<p><strong>Enroll the authenticator app before any passkey.</strong> The flow only checks that an authenticator app is enrolled, not a passkey. An enforced account with a passkey but no authenticator app can sign in with the password alone and enroll a new authenticator app, so the passkey adds nothing there. Never leave an enforced account with a passkey only.</p>
+</blockquote>
 <p>The passkey is bound to the Keycloak hostname (<code>keycloak.thepugh.family</code>). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.</p>
 <h2 id="lost-device-or-factor"><a class="header" href="#lost-device-or-factor">Lost device or factor</a></h2>
 <ul>

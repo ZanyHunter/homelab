@@ -14,7 +14,7 @@ tofu/
     keycloak-realm/            # homelab realm/clients, oauth2-proxy + whoami demo
   live/
     root.hcl                 # shared: generates each unit's backend, secrets decrypt
-    dev/
+    prod/
       env.hcl                  # this environment's real values (cluster, nodes, chart versions, ...)
       network/terragrunt.hcl
       talos-cluster/terragrunt.hcl
@@ -23,8 +23,6 @@ tofu/
       keycloak-infra/terragrunt.hcl
       observability/terragrunt.hcl
       keycloak-realm/terragrunt.hcl
-    prod/                     # same shape, placeholder env.hcl — scaffolding, never applied
-      ...
   secrets.enc.yaml           # SOPS/age-encrypted provider credentials
   state/                      # gitignored; SMB mount point for Tofu state
 ```
@@ -46,11 +44,9 @@ apps/
     base/                # environment-agnostic manifests, placeholder tokens (__APP_HOSTNAME__, etc.)
       kustomization.yaml
     overlays/
-      dev/
+      prod/
         env-values.yaml    # this environment's real values, as a ConfigMap
         kustomization.yaml # resources: [../../base, env-values.yaml] + replacements:
-      prod/
-        ...
 ```
 
 Every directory here gets discovered by ArgoCD's `ApplicationSet` at `apps/*/overlays/<cluster_name>` — see [GitOps: App-of-Apps and Secrets](../explanation/gitops-app-of-apps.md).

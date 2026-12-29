@@ -10,27 +10,13 @@
 
 **Keycloak**: the [codecentric/keycloakx](https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx) chart. Chosen over Bitnami's chart for the same pinned-version reason as MinIO (see `tofu/modules/backup/main.tf`). The server image tag is pinned separately from the chart (`keycloak_version` in `env.hcl`), so a security release doesn't have to wait for a chart release. A Keycloak minor-version upgrade can change the database schema and cannot be rolled back, so take a Velero backup and a `pg_dump` of the `keycloak` database first. Reachable at:
 
-{{#tabs global="domain" }}
-{{#tab name="Production" }}
 `https://keycloak.thepugh.family`
-{{#endtab }}
-{{#tab name="Development" }}
-`https://keycloak.dev.thepugh.family`
-{{#endtab }}
-{{#endtabs }}
 
 **Realm**: `homelab`, with a bootstrap admin account (`admin` / a Tofu-generated password — `kubectl get secret -n keycloak keycloak-admin-credentials`) for the Keycloak console itself, separate from the realm's own users.
 
 **A forward-auth demo**: [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) in front of a minimal `whoami` echo server. This exists to prove the Keycloak wiring works end-to-end, and doubles as the copy-paste template for real apps that need forward-auth (see the [Onboard a New App](../guides/onboard-a-new-app.md) guide) — it's a living reference, not a one-off smoke test that gets torn down. Reachable at:
 
-{{#tabs global="domain" }}
-{{#tab name="Production" }}
 `https://sso-demo.thepugh.family`
-{{#endtab }}
-{{#tab name="Development" }}
-`https://sso-demo.dev.thepugh.family`
-{{#endtab }}
-{{#endtabs }}
 
 ## Admin access
 
@@ -96,4 +82,4 @@ Revisit if/when more real users need access (e.g. family members) — at that po
 
 ## No bootstrap quirk anymore
 
-This used to need a manual two-phase apply on a from-scratch rebuild: the `keycloak` provider authenticates with an admin password generated in the same apply, which the old single flat module couldn't resolve in one pass. Splitting `keycloak-infra` and `keycloak-realm` into separate Terragrunt units fixed this structurally — `keycloak-realm`'s `dependency` block on `keycloak-infra` explicitly disallows mock outputs at apply time, so `terragrunt run --all apply` blocks until Keycloak has genuinely started and its real admin password exists before generating the `keycloak` provider block with it. See [Terragrunt Units](./terragrunt-units.md). A from-scratch rebuild is a single `terragrunt run --all apply` from `tofu/live/dev/`, same as everything else — no targeting, no special first-apply step.
+This used to need a manual two-phase apply on a from-scratch rebuild: the `keycloak` provider authenticates with an admin password generated in the same apply, which the old single flat module couldn't resolve in one pass. Splitting `keycloak-infra` and `keycloak-realm` into separate Terragrunt units fixed this structurally — `keycloak-realm`'s `dependency` block on `keycloak-infra` explicitly disallows mock outputs at apply time, so `terragrunt run --all apply` blocks until Keycloak has genuinely started and its real admin password exists before generating the `keycloak` provider block with it. See [Terragrunt Units](./terragrunt-units.md). A from-scratch rebuild is a single `terragrunt run --all apply` from `tofu/live/prod/`, same as everything else — no targeting, no special first-apply step.

@@ -4,7 +4,7 @@ Tofu's state lives under `tofu/state/` — a gitignored directory meant to be an
 
 ```
 tofu/state/
-  dev/
+  prod/
     network/terraform.tfstate
     talos-cluster/terraform.tfstate
     core-addons/terraform.tfstate
@@ -12,11 +12,9 @@ tofu/state/
     keycloak-infra/terraform.tfstate
     observability/terraform.tfstate
     keycloak-realm/terraform.tfstate
-  prod/
-    ... (same shape, once prod is ever actually applied)
 ```
 
-`tofu/live/root.hcl`'s `remote_state` block generates each unit's `backend "local"` with `path = "${get_repo_root()}/tofu/state/${path_relative_to_include()}/terraform.tfstate"` — `path_relative_to_include()` resolves to e.g. `dev/talos-cluster`, so nothing is hand-typed per unit, and a real `prod` environment gets its own state tree automatically the moment it's ever applied.
+`tofu/live/root.hcl`'s `remote_state` block generates each unit's `backend "local"` with `path = "${get_repo_root()}/tofu/state/${path_relative_to_include()}/terraform.tfstate"` — `path_relative_to_include()` resolves to e.g. `prod/talos-cluster`, so nothing is hand-typed per unit, and any additional environment gets its own state tree automatically the moment it's applied.
 
 ---
 
@@ -26,7 +24,7 @@ Tofu's `local` backend locks state via `flock()`; Linux's CIFS client translates
 
 ## Why the earlier MinIO/S3 approach was abandoned
 
-An earlier version of this remote state used a MinIO bucket hosted on this same cluster, with OpenTofu's native S3 conditional-write locking. It worked, including a real verified concurrent-apply lock test — but had a structural problem: MinIO was created *by* this Tofu config, so destroying the cluster would eventually destroy the very thing backing its own state, and the final state-persist write would fail as a result (a well-documented Terraform/Terragrunt anti-pattern: destroying infra that backs your own remote-state backend, through that same backend). SMB-on-the-NAS avoids this entirely — nothing this config creates or destroys can ever take its own state backend down with it, for `dev`, a future `prod`, or any other cluster this config might stand up. See git history for the full MinIO-based version if ever useful for comparison.
+An earlier version of this remote state used a MinIO bucket hosted on this same cluster, with OpenTofu's native S3 conditional-write locking. It worked, including a real verified concurrent-apply lock test — but had a structural problem: MinIO was created *by* this Tofu config, so destroying the cluster would eventually destroy the very thing backing its own state, and the final state-persist write would fail as a result (a well-documented Terraform/Terragrunt anti-pattern: destroying infra that backs your own remote-state backend, through that same backend). SMB-on-the-NAS avoids this entirely — nothing this config creates or destroys can ever take its own state backend down with it, for `prod` or any other cluster this config might stand up. See git history for the full MinIO-based version if ever useful for comparison.
 
 ## Migrating existing state after a refactor
 

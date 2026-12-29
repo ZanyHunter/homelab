@@ -6,14 +6,7 @@ ArgoCD and Grafana both gate admin access on membership in a `platform-admins` K
 
 Open Keycloak's admin console:
 
-{{#tabs global="domain" }}
-{{#tab name="Production" }}
 `https://keycloak.thepugh.family`
-{{#endtab }}
-{{#tab name="Development" }}
-`https://keycloak.dev.thepugh.family`
-{{#endtab }}
-{{#endtabs }}
 
 (admin credentials: `kubectl get secret -n keycloak keycloak-admin-credentials -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d`)
 

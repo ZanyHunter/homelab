@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-39d805e7.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-922697e1.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -198,7 +197,8 @@ velero restore create --from-backup &lt;backup-name&gt; --include-namespaces &lt
 velero restore describe &lt;restore-name&gt;
 kubectl get all -n &lt;namespace&gt;
 </code></pre>
-<p>This was verified end-to-end while standing up Velero: a namespace with a test <code>ConfigMap</code> was backed up, the namespace was deleted outright, and <code>velero restore create --from-backup ... --wait</code> brought the namespace and the <code>ConfigMap</code>’s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a <code>ceph-rbd-dev</code> PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.</p>
+<p>This was verified end-to-end while standing up Velero: a namespace with a test <code>ConfigMap</code> was backed up, the namespace was deleted outright, and <code>velero restore create --from-backup ... --wait</code> brought the namespace and the <code>ConfigMap</code>’s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a <code>ceph-rbd-&lt;env&gt;</code> PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.</p>
+<p>To prove every annotated volume restores without touching live data, use <a href="./restore-drill.html">Run a Restore Drill</a>.</p>
 <h2 id="restoring-an-argocd-managed-app-next-to-the-live-one-testing"><a class="header" href="#restoring-an-argocd-managed-app-next-to-the-live-one-testing">Restoring an ArgoCD-managed app next to the live one (testing)</a></h2>
 <p>Restoring into the <em>original</em> namespace after a disaster needs nothing special. Restoring a backed-up app into a <strong>different</strong> namespace on the cluster it’s still running on (to test a restore without touching the live app) hits two traps, both found live while verifying the MinIO-to-Garage migration (#108) on prod:</p>
 <ul>
@@ -213,11 +213,11 @@ kubectl get all -n &lt;namespace&gt;
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../guides/expose-an-app-publicly.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../guides/public-exposure-readiness-checklist.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../guides/migrate-storage-to-ceph.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../guides/restore-drill.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -227,11 +227,11 @@ kubectl get all -n &lt;namespace&gt;
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../guides/expose-an-app-publicly.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../guides/public-exposure-readiness-checklist.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../guides/migrate-storage-to-ceph.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../guides/restore-drill.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
@@ -260,7 +260,6 @@ kubectl get all -n &lt;namespace&gt;
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

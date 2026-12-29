@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-39d805e7.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-922697e1.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,21 +187,7 @@
 <p>Most apps have their own OIDC support — configure them directly against the Keycloak realm, no proxy needed. If the app has no OIDC/SSO support at all (changedetection.io is the only example today), it needs the <code>oauth2-proxy</code> forward-auth pattern instead. Check the app’s own docs first; don’t assume forward-auth is needed without confirming there’s genuinely no native option.</p>
 <h2 id="2-create-the-keycloak-client"><a class="header" href="#2-create-the-keycloak-client">2. Create the Keycloak client</a></h2>
 <p><strong>Native OIDC apps</strong>: add a new <code>keycloak_openid_client</code> resource in <code>tofu/modules/keycloak-realm/main.tf</code> — copy <code>keycloak_openid_client.immich</code> as a starting point (<code>access_type = "CONFIDENTIAL"</code>, <code>standard_flow_enabled = true</code>, and the app’s actual callback URL(s) in <code>valid_redirect_uris</code>). Issuer URL the app needs to be configured with:</p>
-<div class="mdbook-tabs-container" data-tabglobal="domain">
-<nav class="mdbook-tabs">
-<button class="mdbook-tab active" data-tabname="Production">Production</button>
-<button class="mdbook-tab" data-tabname="Development">Development</button>
-</nav>
-<div class="mdbook-tab-content" data-tabname="Production">
 <p><code>https://keycloak.thepugh.family/realms/homelab</code></p>
-</div>
-
-<div class="mdbook-tab-content hidden" data-tabname="Development">
-<p><code>https://keycloak.dev.thepugh.family/realms/homelab</code></p>
-</div>
-
-</div>
-
 <p>If the app needs to know who’s a platform admin (e.g. to grant a superuser role, the way Paperless-ngx does), attach the reusable <code>groups</code> optional client scope (<code>keycloak_openid_client_optional_scopes</code>) the same way ArgoCD/Grafana/Paperless do, and have the app request it.</p>
 <p><strong>Forward-auth apps</strong>: copy the <code>oauth2-proxy</code> + Ingress <code>auth-url</code>/<code>auth-signin</code> pattern from <code>tofu/modules/keycloak-realm/main.tf</code>’s <code>helm_release.oauth2_proxy</code> and <code>kubernetes_ingress_v1.whoami</code> (the <code>sso-demo</code> reference deployment) — <code>apps/changedetection/base/oauth2-proxy.yaml</code> is the real worked example, copied as plain Kustomize manifests rather than a second Tofu-managed Helm release (that stays specific to the demo). Still needs its own <code>keycloak_openid_client</code> with an explicit <code>client_secret = random_password....result</code>, same as a native-OIDC app. Two things to get right:</p>
 <ul>
@@ -224,7 +209,7 @@
 </ol>
 <h2 id="4-scaffold-the-apps-manifests"><a class="header" href="#4-scaffold-the-apps-manifests">4. Scaffold the app’s manifests</a></h2>
 <p>Create <code>apps/my-app/base/</code> with a <code>kustomization.yaml</code> and whatever manifests the app needs. Anywhere a value differs by environment (hostname, StorageClass name), use a placeholder token instead of a real value (<code>__APP_HOSTNAME__</code>, <code>__KEYCLOAK_HOSTNAME__</code>, <code>__STORAGE_CLASS_CEPH__</code>, <code>__STORAGE_CLASS_NFS__</code>).</p>
-<p>Then create <code>apps/my-app/overlays/&lt;env&gt;/</code> <strong>for every environment that currently exists</strong> (today: <code>dev</code> and <code>prod</code>, even though prod is unapplied scaffolding) — each just <code>env-values.yaml</code> (a <code>ConfigMap</code> of that environment’s real values) and <code>kustomization.yaml</code> (<code>resources: [../../base, env-values.yaml]</code> plus a <code>replacements:</code> block wiring each value to its placeholder token). See <a href="../explanation/gitops-app-of-apps.html#environment-specific-values">GitOps: App-of-Apps and Secrets</a> for exactly how <code>replacements:</code> works.</p>
+<p>Then create <code>apps/my-app/overlays/&lt;env&gt;/</code> <strong>for every environment that currently exists</strong> (today: just <code>prod</code>) — each just <code>env-values.yaml</code> (a <code>ConfigMap</code> of that environment’s real values) and <code>kustomization.yaml</code> (<code>resources: [../../base, env-values.yaml]</code> plus a <code>replacements:</code> block wiring each value to its placeholder token). See <a href="../explanation/gitops-app-of-apps.html#environment-specific-values">GitOps: App-of-Apps and Secrets</a> for exactly how <code>replacements:</code> works.</p>
 <p>Set <code>enableServiceLinks: false</code> on every pod spec — Kubernetes auto-injects Docker-links-style <code>&lt;SVCNAME&gt;_PORT</code> env vars per Service in the namespace, which has genuinely collided with an app’s own same-named config key before (see <a href="../explanation/self-hosted-apps.html">Self-Hosted Apps</a>’s Actual Budget gotcha).</p>
 <p>Commit and push. No Tofu change, no <code>kubectl apply</code>, no <code>argocd app create</code> — the next time each cluster’s ApplicationSet generator runs, a new <code>Application</code> named <code>my-app</code> appears and syncs on its own.</p>
 <h2 id="5-add-any-other-encrypted-secrets"><a class="header" href="#5-add-any-other-encrypted-secrets">5. Add any other encrypted secrets</a></h2>
@@ -262,7 +247,7 @@ files:
 <pre><code class="language-bash">POD=$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server -o jsonpath='{.items[0].metadata.name}')
 kubectl cp apps/ argocd/"$POD":/tmp/test-build -c repo-server
 kubectl exec -n argocd "$POD" -c repo-server -- \
-  kustomize build --enable-alpha-plugins --enable-exec /tmp/test-build/apps/my-app/overlays/dev
+  kustomize build --enable-alpha-plugins --enable-exec /tmp/test-build/apps/my-app/overlays/prod
 kubectl exec -n argocd "$POD" -c repo-server -- rm -rf /tmp/test-build
 </code></pre>
 <h2 id="7-verify-after-pushing"><a class="header" href="#7-verify-after-pushing">7. Verify after pushing</a></h2>
@@ -324,7 +309,6 @@ kubectl get pods -n my-app
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

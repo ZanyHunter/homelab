@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-39d805e7.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-922697e1.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,17 +181,27 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="upgrade-talos-and-kubernetes"><a class="header" href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a></h1>
-<p>The six nodes run <strong>Talos v1.10.0</strong> and <strong>Kubernetes v1.33.0</strong> (checked 2026-12-17). Talos 1.10 left community support in September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide walks them to a supported pair. It is run by hand with <code>talosctl</code> and <code>kubectl</code>: nothing here is automated, and Tofu never touches the running OS.</p>
+<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by <a href="../explanation/tuppr.html">tuppr</a> from a merged pull request (see “Routine upgrades” below); the <code>talosctl</code> and <code>kubectl</code> steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.</p>
 <p>It is a sequence of hops, not one command. Talos only tests upgrades between adjacent minor releases, always from the latest patch of the current minor, and a Talos OS upgrade never upgrades Kubernetes; that is a separate step (<code>talosctl upgrade-k8s</code>).</p>
 <h2 id="read-this-first"><a class="header" href="#read-this-first">Read this first</a></h2>
 <ul>
 <li><strong><code>talos_version</code> in <code>env.hcl</code> is not the OS version.</strong> It says <code>v1.12.0</code>, but the nodes were installed from <code>ghcr.io/siderolabs/installer:v1.10.0</code> (the provider defaults the install image to the version it embeds, and the template never sets <code>install.image</code>). <code>talos_version</code> only selects the machine-config contract and the ISO URLs. It never upgrades a node, and <strong>it must never be lowered</strong>: lowering it replaces <code>talos_machine_secrets</code> and regenerates the cluster CA and etcd secrets. Leave it alone during the hops; bump it together with the <code>siderolabs/talos</code> provider upgrade afterwards.</li>
 <li><strong>Record the Kubernetes version after every <code>upgrade-k8s</code>.</strong> <code>talosctl upgrade-k8s</code> patches the live machine configs; Tofu renders whatever <code>cluster.kubernetes_version</code> says (currently <code>1.33.0</code>). If the two disagree, the next <code>talos-cluster</code> apply pushes the old component images back. Do not apply <code>talos-cluster</code> between hops except to record a new version.</li>
 <li><strong>Every node drain is a short outage.</strong> 75 Deployments/StatefulSets run a single replica, 24 Ceph RBD volumes must detach and re-attach, and no PodDisruptionBudget exists. Expect 1 to 5 minutes of downtime per app on the node being drained; control planes also run workloads (<code>allowSchedulingOnControlPlanes</code>), so plan the window accordingly and do not start with other changes in flight.</li>
-<li><strong>NetworkPolicies are probably not enforced</strong> (plain Flannel, no policy engine). Talos 1.13 adds an opt-in <code>cluster.network.cni.flannel.kubeNetworkPoliciesEnabled</code>; do not turn it on during the hops. It would suddenly enforce all 185 policies in the cluster and needs its own plan.</li>
+<li><strong>NetworkPolicies are not enforced</strong> (plain Flannel, no policy engine). Do not turn on Talos’ opt-in <code>kubeNetworkPoliciesEnabled</code>, and do not start the <a href="./enable-network-policy-enforcement.html">enforcement rollout</a>, while a node upgrade is in flight: it would suddenly enforce every policy in the cluster and has its own plan.</li>
 <li><strong>Backups first.</strong> Do not start until backups are proven: a fresh <code>velero backup</code> <code>Completed</code> and a scratch-namespace restore (see <a href="./restore-from-a-backup.html">Restore From a Backup</a>). <code>kubectl get backupstoragelocation -n velero</code> must show <code>Available</code>; the default location is Garage (a single-replica StatefulSet that will itself be rescheduled by drains).</li>
+<li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing (checked on all three workers with the credential tuppr mounts). Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>
 </ul>
+<h2 id="routine-upgrades-tuppr"><a class="header" href="#routine-upgrades-tuppr">Routine upgrades (tuppr)</a></h2>
+<p>A Talos or Kubernetes bump is a PR that changes <code>spec.talos.version</code> (<code>TalosUpgrade/cluster</code>) or <code>spec.kubernetes.version</code> (<code>KubernetesUpgrade/kubernetes</code>) in <code>apps/tuppr/overlays/prod/upgrades.yaml</code>. Merging it is the go-ahead: tuppr waits for the Saturday 10:00 America/New_York window and then rolls the nodes, with the health checks and alert silences described on its <a href="../explanation/tuppr.html">explanation page</a>. Before merging:</p>
+<ol>
+<li>Everything in “Read this first” below that is not about <code>talosctl</code> still applies: a fresh Velero backup <code>Completed</code>, <code>backupstoragelocation</code> <code>Available</code>, the prerequisites for the Kubernetes step, an etcd snapshot for a minor version.</li>
+<li>One minor at a time, from the latest patch of the current minor. A patch release of the current minor needs only the version field.</li>
+<li>For a Kubernetes bump, set <code>cluster.kubernetes_version</code> in <code>tofu/live/prod/env.hcl</code> in the same PR and apply <code>talos-cluster</code> only after the roll has finished.</li>
+<li>Say in the PR when the window is, and whether to expect the cluster to be busy then (every node drain is one to five minutes of downtime for the single-replica apps on it).</li>
+</ol>
+<p>After the roll: <code>kubectl get talosupgrade,kubernetesupgrade</code>, <code>talosctl health</code>, every Argo CD application <code>Synced</code>/<code>Healthy</code>, and delete a Failed <code>*-kopia-maintain-job</code> once the next one for that repository is <code>Complete</code> (see “What hops B to E taught us”).</p>
 <h2 id="the-path"><a class="header" href="#the-path">The path</a></h2>
 <div class="table-wrapper">
 <table>
@@ -200,15 +209,15 @@
 <tr><th>Hop</th><th>Talos</th><th>Then Kubernetes (<code>upgrade-k8s</code>)</th><th>What changes for this cluster</th></tr>
 </thead>
 <tbody>
-<tr><td>A</td><td>1.10.0 -&gt; <strong>1.10.9</strong></td><td>stay on 1.33.0 (optional 1.33.13)</td><td>Latest patch of the current minor. Also the cheap hop to introduce the factory installer.</td></tr>
-<tr><td>B</td><td>1.10.9 -&gt; <strong>1.11.6</strong></td><td>1.33 -&gt; <strong>1.34.13</strong></td><td>etcd 3.5 -&gt; 3.6 (an etcd downgrade API exists from here); image references must carry a tag.</td></tr>
-<tr><td>C</td><td>1.11.6 -&gt; <strong>1.12.12</strong></td><td>1.34 -&gt; <strong>1.35.12</strong></td><td>stricter default sysctls (check <code>talosctl get kernelparamstatus</code>), tighter API-server ciphers, persistent logs in <code>/var/log</code>.</td></tr>
-<tr><td>D</td><td>1.12.12 -&gt; <strong>1.13.13</strong></td><td>1.35 -&gt; <strong>1.36.8</strong> (see prerequisites)</td><td>manifests applied server-side with pruning; client-side drain in <code>upgrade</code>; TLS 1.3 minimum for the Talos API.</td></tr>
-<tr><td>E</td><td>1.13.13 -&gt; <strong>1.14.8</strong></td><td>1.36 -&gt; <strong>1.37.4</strong> (see prerequisites)</td><td><code>ghcr.io/siderolabs/installer</code> is no longer published (use the Image Factory); etcd 3.7.1; etcd metrics/health move to port <strong>2383</strong> (check the Prometheus <code>kubeEtcd</code> target afterwards); kube-proxy configured from a file; Flannel uses nftables.</td></tr>
+<tr><td>A</td><td>1.10.0 -&gt; <strong>1.10.9</strong></td><td>stay on 1.33.0 (optional 1.33.13)</td><td><strong>Done 2026-12-18</strong> on all six nodes (see “What hop A taught us” below). Also introduced the factory installer.</td></tr>
+<tr><td>B</td><td>1.10.9 -&gt; <strong>1.11.6</strong></td><td>1.33 -&gt; <strong>1.34.13</strong></td><td><strong>Done 2026-12-18.</strong> etcd 3.5 -&gt; 3.6 (an etcd downgrade API exists from here); image references must carry a tag.</td></tr>
+<tr><td>C</td><td>1.11.6 -&gt; <strong>1.12.12</strong></td><td>1.34 -&gt; <strong>1.35.12</strong></td><td><strong>Done 2026-12-18.</strong> stricter default sysctls (check <code>talosctl get kernelparamstatus</code>), tighter API-server ciphers, persistent logs in <code>/var/log</code>.</td></tr>
+<tr><td>D</td><td>1.12.12 -&gt; <strong>1.13.13</strong></td><td>1.35 -&gt; <strong>1.36.8</strong></td><td><strong>Done 2026-12-18.</strong> manifests applied server-side with pruning; client-side drain in <code>upgrade</code>; TLS 1.3 minimum for the Talos API.</td></tr>
+<tr><td>E</td><td>1.13.13 -&gt; <strong>1.14.8</strong></td><td>1.36 stays; <strong>1.37.4</strong> waits for cert-manager 1.22 (see prerequisites)</td><td><strong>Talos done 2026-12-18.</strong> <code>ghcr.io/siderolabs/installer</code> is no longer published (use the Image Factory); etcd 3.7; etcd metrics/health move to port <strong>2383</strong>; kube-proxy configured from a file; Flannel uses nftables; NTS time sync.</td></tr>
 </tbody>
 </table>
 </div>
-<p>Totals: 5 hops x 6 nodes = 30 reboots. Each hop is complete only when all six nodes are on it and healthy; let a hop soak for at least a few hours (ideally overnight) before the next. Talos 1.14 leaves community support when 1.15.0 ships (the docs say 2026-12-23), so expect one more hop in January; nothing here prepares for 1.15 beyond getting to 1.14.</p>
+<p>Totals: 5 hops x 6 nodes = 30 reboots. Each hop is complete only when all six nodes are on it and healthy. Soaking a hop overnight before the next is the careful option; on 2026-12-18 hops B to E ran back to back in about two hours with the checks below after every node and every <code>upgrade-k8s</code>, and nothing needed a rollback. Talos 1.14 leaves community support when 1.15.0 ships (the docs say 2026-12-23), so expect one more hop in January; nothing here prepares for 1.15 beyond getting to 1.14.</p>
 <p>Do not skip minors. Do not take Kubernetes 1.38 (not supported by Talos 1.14, one day old at writing).</p>
 <h3 id="prerequisites-per-kubernetes-step"><a class="header" href="#prerequisites-per-kubernetes-step">Prerequisites per Kubernetes step</a></h3>
 <div class="table-wrapper">
@@ -220,21 +229,21 @@
 <tr><td>1.34</td><td>cert-manager &gt;= 1.20 (1.15 is already outside its tested range on 1.33)</td></tr>
 <tr><td>1.35</td><td>nothing further; the last version ingress-nginx 1.15 was tested on</td></tr>
 <tr><td>1.36</td><td>Argo CD 3.x applied (3.6 supports 1.34-1.37); cert-manager 1.21.x supports up to 1.36; accept that ingress-nginx will never be tested above 1.35 (it uses only stable APIs)</td></tr>
-<tr><td>1.37</td><td>cert-manager 1.22 (1.21 stops at 1.36); everything above</td></tr>
+<tr><td>1.37</td><td>cert-manager 1.22 (1.21 stops at 1.36); everything above. cert-manager 1.22.0 came out on 2026-12-17, so it clears the 72-hour soak on 2026-12-20. Apply <code>core-addons</code> with it, then run <code>upgrade-k8s --to 1.37.4</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>Apply the add-on PRs (<code>core-addons</code> stages) before the Kubernetes steps that need them, and stop at 1.35 if any of them is not in yet. Also bump the <code>kubectl</code> pin in <code>mise.toml</code> as Kubernetes advances (kubectl must stay within one minor of the API server; the pin is 1.34.11).</p>
+<p>Apply the add-on PRs (<code>core-addons</code> stages) before the Kubernetes steps that need them, and stop at 1.35 if any of them is not in yet. Also bump the <code>kubectl</code> pin in <code>mise.toml</code> as Kubernetes advances (kubectl must stay within one minor of the API server; the pin is 1.36.8).</p>
 <h2 id="one-time-setup"><a class="header" href="#one-time-setup">One-time setup</a></h2>
 <ol>
-<li><strong>talosconfig.</strong> <code>~/.talos/config</code> only holds the retired <code>dev</code> context. Create one for prod: <code>cd tofu/live/prod/talos-cluster &amp;&amp; terragrunt output -raw talosctl_config &gt; ~/.talos/prod.yaml &amp;&amp; chmod 600 ~/.talos/prod.yaml &amp;&amp; export TALOSCONFIG=~/.talos/prod.yaml</code>. It holds the admin client key: never commit or paste it.</li>
+<li><strong>talosconfig.</strong> <code>~/.talos/config</code> may only hold a stale context from the retired dev cluster. Create one for prod: <code>cd tofu/live/prod/talos-cluster &amp;&amp; terragrunt output -raw talosctl_config &gt; ~/.talos/prod.yaml &amp;&amp; chmod 600 ~/.talos/prod.yaml &amp;&amp; export TALOSCONFIG=~/.talos/prod.yaml</code>. It holds the admin client key: never commit or paste it.</li>
 <li><strong>talosctl binaries.</strong> Keep one per hop (<code>curl -fL https://github.com/siderolabs/talos/releases/download/v1.11.6/talosctl-linux-amd64 -o ~/bin/talosctl-1.11.6 &amp;&amp; chmod +x ~/bin/talosctl-1.11.6</code>). The installed client is v1.12.0. Use the binary that matches the version the cluster is running when you run <code>talosctl upgrade</code>, and the one matching the new version for <code>upgrade-k8s</code>; <code>talosctl version</code> prints both sides, and a skew complaint means switch binary.</li>
 <li><strong>Node variables</strong> (used below):
 <pre><code class="language-bash">export CP1=192.168.160.3 CP2=192.168.160.4 CP3=192.168.160.5   # k8s-ctrl-00/01/02
 export W1=192.168.160.6 W2=192.168.160.7 W3=192.168.160.8      # k8s-node-00/01/02
 </code></pre>
 </li>
-<li><strong>Choose the installer image (decision).</strong> The nodes are vanilla Talos: no extensions are installed. The Tofu schematic (<code>3d045caf4505d55d9963b6b10a61e4b5a3250833d17085f4d0479e3d0221822d</code>) lists <code>nut-client</code> and <code>qemu-guest-agent</code>, which nothing here configures. Using it would install two idle services for the first time in the middle of an OS upgrade. Recommended: the <strong>vanilla factory schematic</strong> <code>376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba</code>, then remove the unused extensions from the Tofu schematic afterwards so the repo matches. Either way the installer must come from the Image Factory, not <code>ghcr.io/siderolabs/installer</code> (not published from 1.14). Checked 2026-12-17: <code>factory.talos.dev/nocloud-installer/&lt;schematic-id&gt;:&lt;version&gt;</code> resolves for v1.10.9, v1.11.6, v1.12.12, v1.13.13 and v1.14.8 with both schematics (<code>metal-installer</code>, the form the 1.14 docs show, resolves too), so one form works for every hop. Re-check before each hop, because the factory builds on demand and the first request can take minutes: <code>docker buildx imagetools inspect factory.talos.dev/nocloud-installer/&lt;id&gt;:v1.11.6</code>. After the first hop <code>talosctl -n $CP1 get extensions</code> shows the schematic.</li>
+<li><strong>Installer image (decided 2026-12-18).</strong> The nodes now run the <strong>qemu-guest-agent-only</strong> schematic <code>ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515</code> (registered with <code>POST https://factory.talos.dev/schematics</code>; its <code>nocloud-installer</code> image exists for v1.10.9 and v1.11.6, re-check for later hops). The Tofu schematic (<code>3d045caf…</code>, <code>nut-client</code> + <code>qemu-guest-agent</code>) is stale: <code>nut-client</code> was dropped because it needs an <code>ExtensionServiceConfig</code>, and the Tofu change to match (ISO replacement, <code>install.image</code>) is still to do. Extension services that are not up block Talos’ boot sequence (see below), so never add an extension without its prerequisite. Either way the installer must come from the Image Factory, not <code>ghcr.io/siderolabs/installer</code> (not published from 1.14). Checked 2026-12-17: <code>factory.talos.dev/nocloud-installer/&lt;schematic-id&gt;:&lt;version&gt;</code> resolves for v1.10.9, v1.11.6, v1.12.12, v1.13.13 and v1.14.8 with both schematics (<code>metal-installer</code>, the form the 1.14 docs show, resolves too), so one form works for every hop. Re-check before each hop, because the factory builds on demand and the first request can take minutes: <code>docker buildx imagetools inspect factory.talos.dev/nocloud-installer/&lt;id&gt;:v1.11.6</code>. After the first hop <code>talosctl -n $CP1 get extensions</code> shows the schematic.</li>
 </ol>
 <h2 id="per-hop"><a class="header" href="#per-hop">Per hop</a></h2>
 <h3 id="1-pre-flight"><a class="header" href="#1-pre-flight">1. Pre-flight</a></h3>
@@ -244,13 +253,15 @@ talosctl -n $CP1 etcd members
 talosctl -n $CP1 etcd snapshot ~/etcd-prod-$(date +%F)-pre-hop-X.db      # copy it off this machine
 talosctl -n $CP1,$CP2,$CP3,$W1,$W2,$W3 version
 talosctl -n $CP1 get machineconfig -o yaml &gt; ~/mc-pre-hop-X.yaml          # holds secrets: keep it private, never commit
-talosctl -n $CP1,$CP2,$CP3,$W1,$W2,$W3 df                                  # image pulls need room on the 20 GB disks
+for n in k8s-ctrl-00 k8s-ctrl-01 k8s-ctrl-02 k8s-node-00 k8s-node-01 k8s-node-02; do   # there is no `talosctl df` in 1.10
+  kubectl get --raw /api/v1/nodes/$n/proxy/stats/summary | jq -r '"'$n' avail GiB: \(.node.fs.availableBytes/1073741824)"'
+done   # every node that may receive a drained node's pods needs about 12 GiB free; each new minor adds images
 kubectl get nodes -o wide
 kubectl get pods -A | grep -vE 'Running|Completed'                         # note anything already broken
 kubectl get backupstoragelocation -n velero
 velero backup get | head -5                                                # newest daily backup Completed within 24h
 </code></pre>
-<p>Pre-existing noise to expect until their own fixes land: <code>gluetun-qbittorrent</code> (Init crash loop) and <code>bazarr</code> (CrashLoopBackOff).</p>
+<p>Pre-existing noise to expect until their own fixes land: <code>gluetun-qbittorrent</code> (Init crash loop) and <code>bazarr</code> (CrashLoopBackOff). The arr stack is currently scaled to 0, so neither shows.</p>
 <h3 id="2-upgrade-the-nodes-one-at-a-time"><a class="header" href="#2-upgrade-the-nodes-one-at-a-time">2. Upgrade the nodes, one at a time</a></h3>
 <p>Order: workers <code>k8s-node-02</code> ($W3), <code>k8s-node-01</code> ($W2), <code>k8s-node-00</code> ($W1); then control planes <code>k8s-ctrl-02</code> ($CP3), <code>k8s-ctrl-01</code> ($CP2), and <code>k8s-ctrl-00</code> ($CP1) last, switching the <code>-n</code>/endpoint used for API calls to another control plane while it upgrades (it also hosts Argo CD and the ingress controller). Never two nodes at once; Talos refuses an upgrade that would lose etcd quorum. Wait for the node to be <code>Ready</code>, <code>talosctl health</code> clean and all pods Running before the next.</p>
 <pre><code class="language-bash">IMG=factory.talos.dev/nocloud-installer/&lt;schematic-id&gt;:v1.11.6      # the hop's version
@@ -273,6 +284,32 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
 <li>After the first Kubernetes step: <code>kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis</code> (today only core <code>Endpoints</code> v1 shows up, which is not removed).</li>
 <li>After hop B, confirm etcd 3.6.x on all three control planes (<code>talosctl -n $CP1,$CP2,$CP3 etcd status</code>). After hop E confirm etcd 3.7.x and that Prometheus still scrapes etcd (port 2383 vs 2381).</li>
 </ol>
+<h2 id="what-hop-a-taught-us-2026-12-18"><a class="header" href="#what-hop-a-taught-us-2026-12-18">What hop A taught us (2026-12-18)</a></h2>
+<p>Hop A took all six nodes from 1.10.0 to 1.10.9 with the <code>ce4c9805…</code> schematic. When nothing blocks, a drain plus upgrade plus reboot is 1 to 2 minutes per node. Things that cost time, so you do not repeat them:</p>
+<ul>
+<li><strong>An extension service that is not up holds the whole boot.</strong> Talos’ <code>startAllServices</code> waits for every extension service to be up. <code>ext-qemu-guest-agent</code> waits for <code>/dev/virtio-ports/org.qemu.guest_agent.0</code> and <code>ext-nut-client</code> waits for an <code>ExtensionServiceConfig</code>; either one leaves the node at machine stage <code>booting</code> while Kubernetes looks fine. Symptoms: <code>talosctl upgrade --wait</code> hangs to its timeout, <code>talosctl health</code> fails with “nodes are not running: booting”, and the <code>talos-cluster</code> plan fails on its <code>talos_cluster_health</code> data source. Check <code>talosctl get machinestatus</code> (stage must be <code>running</code>) after every node.</li>
+<li><strong>The guest-agent device needs the VM restarted by Proxmox, not Talos.</strong> It is added when QEMU starts, so a kexec reboot never adds it. It is now in Tofu (<code>agent</code> block). Order per node: drain, targeted <code>terragrunt apply</code> of that VM (the provider stops and starts it), wait for the node to be Ready, then <code>talosctl upgrade</code> to the extension image, then uncordon. Never a plain <code>terragrunt apply</code>: it restarts all VMs at once.</li>
+<li><strong>Root disks were too small.</strong> Draining the busiest node onto one with about 6 GiB free hit kubelet <code>EvictionThresholdMet</code>, a <code>DiskPressure</code> taint and <code>ImagePullBackOff</code> (“failed to prepare extraction snapshot”); Keycloak and the databases were down about 8 minutes. Recovery was to uncordon the drained node and delete the stuck pods so they went back to a node with their images cached. The disks are now 40 GB (<code>node_resources.&lt;role&gt;.disk_gb</code>). A disk grow is online, but on Talos 1.10 <code>/var</code> only grows into it at the next reboot (an upgrade reboot counts).</li>
+<li><strong>Leftover <code>Failed</code> pods after a node shutdown.</strong> The kubelet marks pods “terminated in response to imminent node shutdown” and the controllers replace them, but the dead copies stay. Delete them: <code>kubectl delete pods -A --field-selector=status.phase=Failed</code>.</li>
+<li><strong>A pod that was stuck on a dead dependency stays stuck.</strong> An <code>oauth2-proxy</code> that started while Keycloak was down exited and sat in backoff; deleting the pod restarted it at once.</li>
+<li>Garage was liveness-killed after each move to another node (the same I/O hang seen during backups); it recovers on its own.</li>
+<li>Mixed patch versions inside one minor are fine while a hop is in progress.</li>
+</ul>
+<h2 id="what-hops-b-to-e-taught-us-2026-12-18"><a class="header" href="#what-hops-b-to-e-taught-us-2026-12-18">What hops B to E taught us (2026-12-18)</a></h2>
+<p>With the guest agent in place and the disks grown, each node took 1 to 3 minutes: <code>kubectl drain</code>, <code>talosctl upgrade --image &lt;factory installer&gt; --wait</code> with the client that matches the version the node is running, wait for machine stage <code>running</code> and Ready, then check pods and Argo CD. A control plane takes about 2 minutes; a whole hop (six nodes) took 15 to 25 minutes. The same checks ran after every node and the batch stopped at the first anomaly: <code>talosctl health</code>, <code>etcd status</code> for control planes, no pod that is not Ready, all 20 Argo CD applications Synced and Healthy.</p>
+<ul>
+<li><strong>Take an etcd snapshot before each hop and again before its control planes.</strong> Every node also got a machine-config dump (it holds secrets: keep it out of git).</li>
+<li><strong>After a node moves, Argo CD can show applications as <code>Unknown</code>.</strong> The repo-server restarts on the drained node and the application controller records <code>connection refused</code> until its next refresh; <code>kubectl -n argocd annotate application &lt;app&gt; argocd.argoproj.io/refresh=hard</code> clears it. A velero <code>*-kopia-maintain-job</code> pod in <code>Error</code> right after a drain ran while Garage was moving; Velero starts a new job within a minute, but the failed Job object stays and raises a <code>KubeJobFailed</code> alert in Discord. Once a newer job for the same repository is <code>Complete</code>, delete the failed one (<code>kubectl -n velero delete job &lt;name&gt;</code>).</li>
+<li><strong>Talos 1.13 and later uncordon the node themselves after <code>upgrade</code></strong>, so a manual <code>kubectl uncordon</code> reports “already uncordoned”.</li>
+<li><strong><code>upgrade-k8s</code> is worth running once more after the last Talos hop.</strong> Talos 1.14’s bootstrap manifests differ from 1.13’s (Flannel 0.28.8 to 0.28.11 with <code>EnableNFTables</code>, kube-proxy and CoreDNS resources and affinity). <code>talosctl upgrade-k8s --to &lt;current version&gt;</code> with the 1.14 client applied them in under two minutes with no pod restarts beyond the Flannel DaemonSet roll. Always run <code>--dry-run</code> first and read the manifest diff.</li>
+<li><strong>Flannel and CoreDNS move on every Kubernetes step</strong> (Flannel 0.26.7 to 0.27.4 to 0.28.9 to 0.28.8, CoreDNS 1.12.1 to 1.14.7). Pods keep their existing connectivity through the DaemonSet roll; check an external URL through ingress before and after.</li>
+<li><strong>Hop C changes sysctls</strong> (<code>fs.protected_fifos</code>/<code>protected_regular</code> 2, <code>kernel.yama.ptrace_scope</code> 2, <code>kptr_restrict</code> 2, <code>unprivileged_userfaultfd</code> 0, among others). Nothing in this cluster depended on the old values.</li>
+<li><strong>etcd</strong> was 3.6.5 after hop B and 3.7.4 after hop E; the cluster version only moves up when the last member has upgraded. Prometheus has no etcd scrape target here, so the port 2383 change affects nothing.</li>
+<li><strong>NTS time sync works</strong> (the nodes use the default <code>time.cloudflare.com</code>); <code>talosctl logs controller-runtime</code> shows <code>NTS response</code> lines with a few ms offset.</li>
+<li><strong>The Prometheus image has no <code>wget</code>.</strong> Query it through the API server: <code>kubectl get --raw /api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/alerts</code>.</li>
+<li><strong>Recording the version in Tofu is a no-op on the nodes.</strong> With <code>cluster.kubernetes_version</code> set to the live version, <code>talos-cluster</code> plans six in-place <code>talos_machine_configuration_apply</code> updates and nothing for the VMs. Saving the plan (<code>-out</code>) and diffing each rendered <code>machine_configuration</code> against <code>talosctl get machineconfig</code> showed zero differences on all six nodes, so the apply only updated Tofu’s state and the next plan reported no changes. Do that comparison before the first apply; delete the plan file afterwards because it holds the machine secrets.</li>
+<li><strong>The machine configs still say <code>install.image: ghcr.io/siderolabs/installer:v1.10.0</code>.</strong> <code>talosctl upgrade --image</code> does not change that field. The image still exists, but it matters for a reset or reinstall; reconcile it in the post-hop Tofu change below.</li>
+</ul>
 <h2 id="rollback"><a class="header" href="#rollback">Rollback</a></h2>
 <ul>
 <li>A failed boot reverts to the previous A/B image by itself. Manually: <code>talosctl -n &lt;ip&gt; rollback</code> (reboots into the previous image).</li>
@@ -337,7 +374,6 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

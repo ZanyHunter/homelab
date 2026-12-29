@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-39d805e7.js";
+            window.path_to_searchindex_js = "../searchindex-36b229b3.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-922697e1.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,7 +181,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="resize-cluster-nodes"><a class="header" href="#resize-cluster-nodes">Resize Cluster Nodes</a></h1>
-<p>Node CPU/memory comes from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. Changing it makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
+<p>Node CPU model (<code>cpu_type</code>), cores, memory and root-disk size (<code>disk_gb</code>) come from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. A new <code>cpu_type</code> takes effect on the same provider reboot (Proxmox applies pending hardware config when it restarts the VM); the guest’s <code>/proc/cpuinfo</code> shows it afterwards. Growing a disk resizes the Ceph image online and Talos grows <code>/var</code> into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with <code>DiskPressure</code> and <code>ImagePullBackOff</code>; prod’s 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
 <hr>
 <pre><code class="language-bash">export KUBECONFIG=&lt;kubeconfig for this environment&gt;
 terragrunt plan   # confirm only memory/cores changes on the nodes you expect
@@ -197,13 +196,13 @@ done
 </code></pre>
 <p>Node names are the keys of <code>k8s_nodes</code> for that environment (see its <code>env.hcl</code>). For a worker, run <code>kubectl cordon &lt;node&gt; &amp;&amp; kubectl drain &lt;node&gt; --ignore-daemonsets --delete-emptydir-data</code> before its apply and <code>kubectl uncordon &lt;node&gt;</code> after it is <code>Ready</code>.</p>
 <p>After the last node, run an untargeted <code>terragrunt plan</code> — it should show no changes.</p>
-<p>Apply dev first and watch it for a day before touching prod; prod’s <code>terragrunt</code> commands are run by the operator only.</p>
+<p>Prod’s <code>terragrunt</code> commands are run by the operator only.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="../guides/wire-up-arr-stack.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="../guides/enable-network-policy-enforcement.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -217,7 +216,7 @@ done
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="../guides/wire-up-arr-stack.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="../guides/enable-network-policy-enforcement.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
@@ -250,7 +249,6 @@ done
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b404c829.js";
+            window.path_to_searchindex_js = "../searchindex-1cdf3ab9.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-2235a2b9.js"></script>
+        <script src="../toc-a4cef727.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -246,6 +246,8 @@
 <tr><td>Password policy</td><td><code>length(12) and notUsername and notEmail</code></td><td>NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated</td></tr>
 <tr><td>SSO session</td><td>14 days idle, 90 days max, remember-me enabled (same lifespans)</td><td>Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes</td></tr>
 <tr><td>Access token</td><td>5 minutes</td><td>Longer sessions must not mean longer-lived bearer tokens</td></tr>
+<tr><td>Passkeys</td><td>enabled, user verification and discoverable credential required</td><td>A passkey sign-in counts as the second factor</td></tr>
+<tr><td>Second factor</td><td>required for <code>platform-admins</code>, then everyone once <code>keycloak_mfa_enforce_all</code> is <code>true</code></td><td>Passwords alone are not enough on an internet-reachable login page. See <a href="../guides/enroll-second-factor.html">Enroll a Second Factor</a></td></tr>
 <tr><td>Events</td><td>login and admin events stored 90 days, <code>jboss-logging</code> listener</td><td>Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak’s database only (admin console, Events)</td></tr>
 </tbody>
 </table>
@@ -253,7 +255,6 @@
 <p>Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app’s own session lapses, so an app that still prompts often has its own lifetime to raise.</p>
 <h3 id="known-gaps"><a class="header" href="#known-gaps">Known gaps</a></h3>
 <ul>
-<li><strong>No MFA yet.</strong> Every account is password-only. Passkeys with TOTP as fallback, enforced for <code>platform-admins</code> first and then everyone, is the next change (#186).</li>
 <li><strong>The real client IP is not visible to Keycloak.</strong> Events show a pod-network address (<code>10.244.x.0</code>) because ingress-nginx runs with <code>externalTrafficPolicy: Cluster</code>, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in <code>core-addons</code>.</li>
 <li><strong>No password reset or email verification</strong> until SMTP exists (#185).</li>
 <li><strong>Client review (2026-12-20), no changes made:</strong> none of the 24 clients enforce PKCE, all use <code>web_origins = ["+"]</code>, and <code>mealie</code> has a path wildcard on a fixed host (<code>/login*</code>). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.</li>

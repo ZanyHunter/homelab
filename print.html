@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b404c829.js";
+            window.path_to_searchindex_js = "searchindex-1cdf3ab9.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-2235a2b9.js"></script>
+        <script src="toc-a4cef727.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -516,6 +516,83 @@ kubectl get pods -n ceph-csi-rbd
 <li>Have them log out and back in to ArgoCD/Grafana (or any other app whose RBAC checks this group) — the <code>groups</code> claim is evaluated fresh on login.</li>
 </ol>
 <p>To revoke access, remove them from the group the same way.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="enroll-a-second-factor"><a class="header" href="#enroll-a-second-factor">Enroll a Second Factor</a></h1>
+<p>Keycloak’s <code>homelab</code> realm asks for a second factor when someone signs in with a password (#186). What counts:</p>
+<ul>
+<li><strong>A passkey</strong> (WebAuthn: a phone, a laptop’s Touch ID/Windows Hello, a security key, or a password manager that stores passkeys). Signing in with a passkey skips the password and any further prompt; it already proves possession plus a PIN or biometric.</li>
+<li><strong>A TOTP code</strong> from an authenticator app, asked after the password when no passkey was used.</li>
+</ul>
+<p>After a password sign-in an enforced account is asked for its TOTP code if it has one, otherwise for its passkey, and only an account with neither is walked through TOTP setup. The password alone never lets an account add a factor.</p>
+<p>Who must use one is staged by Tofu (<code>mfa_enforce_all</code> in <code>tofu/live/prod/env.hcl</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>keycloak_mfa_enforce_all</code></th><th>Must use a second factor</th></tr>
+</thead>
+<tbody>
+<tr><td><code>false</code> (initial)</td><td>Members of <code>platform-admins</code> (the group carries the <code>mfa-required</code> realm role). Anyone else who enrolled an authenticator app is still prompted.</td></tr>
+<tr><td><code>true</code></td><td>Every user, except holders of the <code>mfa-exempt</code> realm role (break-glass or non-human accounts only).</td></tr>
+</tbody>
+</table>
+</div>
+<p>An account that has not enrolled anything yet is walked through TOTP setup at its next password sign-in; it cannot skip it.</p>
+<h2 id="enroll-before-it-is-enforced"><a class="header" href="#enroll-before-it-is-enforced">Enroll before it is enforced</a></h2>
+<p>Do this first so no one meets the prompt for the first time mid-task. Open the account console:</p>
+<div class="mdbook-tabs-container" data-tabglobal="domain">
+<nav class="mdbook-tabs">
+<button class="mdbook-tab active" data-tabname="Production">Production</button>
+<button class="mdbook-tab" data-tabname="Development">Development</button>
+</nav>
+<div class="mdbook-tab-content" data-tabname="Production">
+<p><code>https://keycloak.thepugh.family/realms/homelab/account</code></p>
+</div>
+
+<div class="mdbook-tab-content hidden" data-tabname="Development">
+<p><code>https://keycloak.dev.thepugh.family/realms/homelab/account</code></p>
+</div>
+
+</div>
+
+<ol>
+<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code.</li>
+<li><strong>Signing in</strong> → <strong>Passkey</strong> → <em>Set up a passkey</em>. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).</li>
+<li>Sign out and back in once to check it works.</li>
+</ol>
+<p>Either order works, and one factor is enough to be let in. An account with a passkey but no authenticator app is asked for the passkey after its password, so a stolen password cannot enroll a new authenticator app. An account with an authenticator app is asked for the code even if it also has a passkey; the passkey sign-in button skips the code.</p>
+<p>The passkey is bound to the Keycloak hostname (<code>keycloak.thepugh.family</code>). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.</p>
+<h2 id="lost-device-or-factor"><a class="header" href="#lost-device-or-factor">Lost device or factor</a></h2>
+<ul>
+<li>If a passkey still works on another device, sign in with that and fix the account console.</li>
+<li>Otherwise a realm admin removes the lost credential: Keycloak admin console (LAN/VPN only) → <code>homelab</code> realm → <strong>Users</strong> → the user → <strong>Credentials</strong> → delete the OTP or passkey. At the next password sign-in they enroll again.</li>
+<li>Admin console access does not depend on the <code>homelab</code> realm: the bootstrap <code>admin</code> account lives in the <code>master</code> realm and has no second factor, so it can always reset an admin locked out of <code>homelab</code>. Its password is in <code>kubectl get secret -n keycloak keycloak-admin-credentials</code>, and the console is reachable only from the LAN/VPN.</li>
+</ul>
+<h2 id="enforce-for-everyone"><a class="header" href="#enforce-for-everyone">Enforce for everyone</a></h2>
+<p>Only once every real account has enrolled (check <strong>Users</strong> → each user → <strong>Credentials</strong>):</p>
+<ol>
+<li>Set <code>keycloak_mfa_enforce_all = true</code> in <code>tofu/live/prod/env.hcl</code>, open a PR, then apply <code>keycloak-realm</code>.</li>
+<li>The plan should change only the two <code>keycloak_authentication_execution_config</code> resources (<code>mfa_enforced_role</code>, <code>mfa_optional_role</code>).</li>
+<li>Keycloak caches those settings: the <strong>first</strong> sign-in after the apply can still be judged by the previous setting. Check with a second sign-in.</li>
+</ol>
+<p>To undo, set it back to <code>false</code> and apply again.</p>
+<h2 id="how-the-flow-is-built"><a class="header" href="#how-the-flow-is-built">How the flow is built</a></h2>
+<p><code>tofu/modules/keycloak-realm/mfa.tf</code> binds a custom browser flow, <code>browser-mfa</code>, in place of the built-in one. After the username and password form it has two conditional sub-flows:</p>
+<ol>
+<li>
+<p><strong>enforced</strong>: applies to users in scope (see the table) who did not sign in with a passkey. It has three conditional steps, run in order, and the later ones only run if the earlier ones did not:</p>
+<ol>
+<li>the user has a TOTP credential: the OTP form;</li>
+<li>otherwise the user has a passkey: the passwordless WebAuthn authenticator as the second step;</li>
+<li>otherwise the user has neither: a <em>required</em> OTP form, which is what forces TOTP enrollment. An <em>alternative</em> OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.</li>
+</ol>
+<p>Step 3 is guarded by “Condition - sub-flow executed” on steps 1 and 2. Without that guard, a user holding only a passkey would reach the required OTP form and could enroll a new authenticator app with the password alone.</p>
+</li>
+<li>
+<p><strong>optional</strong>: applies to everyone else and prompts only if they enrolled a factor, as Keycloak’s own flow does. It checks for a TOTP credential or a two-factor WebAuthn credential, not for a passkey, so someone outside the enforced set with only a passkey signs in with the password alone until they are enforced.</p>
+</li>
+</ol>
+<p>Recovery codes are not in the flow: they would need an alternative execution next to the OTP form, which does not enroll. Use a second passkey as the spare factor instead.</p>
+<p>Only the browser flow is changed. No client in the realm uses direct-access grants, and there is no upstream identity provider.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="wire-up-the-arr-stack-sonarrradarrprowlarrqbittorrent"><a class="header" href="#wire-up-the-arr-stack-sonarrradarrprowlarrqbittorrent">Wire Up the *arr Stack (Sonarr/Radarr/Prowlarr/qBittorrent)</a></h1>
 <p>Everything in this guide lives entirely in each app’s own persistent runtime state (its Ceph-backed <code>/config</code> PVC) — none of it is captured in git, Kustomize, or Tofu. A PVC loss/recreation, or standing this app up fresh in a new environment (e.g. promoting to prod), needs every step here redone by hand. See <a href="#arr-stack-sonarrradarrprowlarrqbittorrent">*arr Stack</a> for the architecture and why none of this is templated.</p>
@@ -1324,6 +1401,8 @@ data:
 <tr><td>Password policy</td><td><code>length(12) and notUsername and notEmail</code></td><td>NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated</td></tr>
 <tr><td>SSO session</td><td>14 days idle, 90 days max, remember-me enabled (same lifespans)</td><td>Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes</td></tr>
 <tr><td>Access token</td><td>5 minutes</td><td>Longer sessions must not mean longer-lived bearer tokens</td></tr>
+<tr><td>Passkeys</td><td>enabled, user verification and discoverable credential required</td><td>A passkey sign-in counts as the second factor</td></tr>
+<tr><td>Second factor</td><td>required for <code>platform-admins</code>, then everyone once <code>keycloak_mfa_enforce_all</code> is <code>true</code></td><td>Passwords alone are not enough on an internet-reachable login page. See <a href="#enroll-a-second-factor">Enroll a Second Factor</a></td></tr>
 <tr><td>Events</td><td>login and admin events stored 90 days, <code>jboss-logging</code> listener</td><td>Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak’s database only (admin console, Events)</td></tr>
 </tbody>
 </table>
@@ -1331,7 +1410,6 @@ data:
 <p>Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app’s own session lapses, so an app that still prompts often has its own lifetime to raise.</p>
 <h3 id="known-gaps"><a class="header" href="#known-gaps">Known gaps</a></h3>
 <ul>
-<li><strong>No MFA yet.</strong> Every account is password-only. Passkeys with TOTP as fallback, enforced for <code>platform-admins</code> first and then everyone, is the next change (#186).</li>
 <li><strong>The real client IP is not visible to Keycloak.</strong> Events show a pod-network address (<code>10.244.x.0</code>) because ingress-nginx runs with <code>externalTrafficPolicy: Cluster</code>, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in <code>core-addons</code>.</li>
 <li><strong>No password reset or email verification</strong> until SMTP exists (#185).</li>
 <li><strong>Client review (2026-12-20), no changes made:</strong> none of the 24 clients enforce PKCE, all use <code>web_origins = ["+"]</code>, and <code>mealie</code> has a path wildcard on a fixed host (<code>/login*</code>). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.</li>

@@ -49,3 +49,6 @@
 - [Jellyfin](./explanation/jellyfin.md)
 - [Matrix (Synapse)](./explanation/matrix.md)
 - [*arr Stack (Sonarr/Radarr/Prowlarr/qBittorrent)](./explanation/arr-stack.md)
+- [Per-App Design Notes](./explanation/app-design-notes.md)
+- [Platform Design Notes](./explanation/platform-design-notes.md)
+- [History and Key Decisions](./explanation/history.md)

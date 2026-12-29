@@ -332,7 +332,11 @@ resource "kubernetes_network_policy" "allow_same_namespace" {
   }
 }
 
-# velero's controller reads/writes Kubernetes objects directly.
+# velero's controller and node-agent read/write Kubernetes objects directly.
+# kube-proxy DNATs the kubernetes.default Service (10.96.0.1:443) to the
+# control-plane node IPs on 6443 before a policy engine sees the packet, so
+# node subnet:6443 is the rule that matters; the ClusterIP rule is kept for
+# engines that evaluate before the DNAT.
 resource "kubernetes_network_policy" "velero_allow_apiserver_egress" {
   metadata {
     name      = "allow-apiserver-egress"
@@ -353,6 +357,17 @@ resource "kubernetes_network_policy" "velero_allow_apiserver_egress" {
       }
       ports {
         port     = "443"
+        protocol = "TCP"
+      }
+    }
+    egress {
+      to {
+        ip_block {
+          cidr = var.network_cidr
+        }
+      }
+      ports {
+        port     = "6443"
         protocol = "TCP"
       }
     }

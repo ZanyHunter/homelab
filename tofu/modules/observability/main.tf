@@ -623,8 +623,13 @@ resource "kubernetes_network_policy" "allow_ingress_nginx" {
   }
 }
 
-# prometheus-operator/kube-state-metrics/Prometheus itself all talk to the
-# apiserver directly (CRD/Endpoint/Pod watches, service discovery).
+# prometheus-operator/kube-state-metrics/Grafana's sidecars/Alloy/Prometheus
+# itself all talk to the apiserver directly (CRD/Endpoint/Pod watches, service
+# discovery, pod logs), and Prometheus scrapes the apiserver's own /metrics on
+# the control-plane node IPs. kube-proxy DNATs the kubernetes.default Service
+# (10.96.0.1:443) to those IPs on 6443 before a policy engine sees the packet,
+# so node subnet:6443 is the rule that matters; the ClusterIP rule is kept for
+# engines that evaluate before the DNAT.
 resource "kubernetes_network_policy" "allow_apiserver_egress" {
   metadata {
     name      = "allow-apiserver-egress"
@@ -643,6 +648,45 @@ resource "kubernetes_network_policy" "allow_apiserver_egress" {
       }
       ports {
         port     = "443"
+        protocol = "TCP"
+      }
+    }
+    egress {
+      to {
+        ip_block {
+          cidr = var.network_cidr
+        }
+      }
+      ports {
+        port     = "6443"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# The apiserver calls the operator's admission webhook (the Service's 443
+# resolves to the container's 10250) from a control-plane node's real IP.
+resource "kubernetes_network_policy" "allow_webhook_ingress" {
+  metadata {
+    name      = "allow-webhook-ingress"
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app" = "kube-prometheus-stack-operator" }
+    }
+    policy_types = ["Ingress"]
+
+    ingress {
+      from {
+        ip_block {
+          cidr = var.network_cidr
+        }
+      }
+      ports {
+        port     = "10250"
         protocol = "TCP"
       }
     }
@@ -676,11 +720,38 @@ resource "kubernetes_network_policy" "allow_kubelet_egress" {
   }
 }
 
+# node-exporter is hostNetwork, so its endpoints are the nodes' own IPs on
+# 9100 — not pods a namespace/pod selector could match.
+resource "kubernetes_network_policy" "allow_node_exporter_egress" {
+  metadata {
+    name      = "allow-node-exporter-egress"
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
+  }
+
+  spec {
+    pod_selector {}
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr = var.network_cidr
+        }
+      }
+      ports {
+        port     = "9100"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
 # The additionalScrapeConfigs jobs in this unit's own Prometheus config
 # (cert-manager:9402, velero:8085) — see the additionalScrapeConfigs comment
-# above — and tuppr's ServiceMonitor target (tuppr:8081, GitOps-managed).
-# Ingress is added on the cert-manager/velero side by their own units and by
-# apps/tuppr's own NetworkPolicies.
+# above — the chart's CoreDNS ServiceMonitor (coredns:9153, kube-system has no
+# NetworkPolicies so nothing to add on that side) and tuppr's ServiceMonitor
+# target (tuppr:8081, GitOps-managed). Ingress is added on the cert-manager/
+# velero side by their own units and by apps/tuppr's own NetworkPolicies.
 resource "kubernetes_network_policy" "allow_scrape_targets_egress" {
   metadata {
     name      = "allow-scrape-targets-egress"
@@ -724,12 +795,23 @@ resource "kubernetes_network_policy" "allow_scrape_targets_egress" {
         protocol = "TCP"
       }
     }
+    egress {
+      to {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "kube-system" }
+        }
+      }
+      ports {
+        port     = "9153"
+        protocol = "TCP"
+      }
+    }
   }
 }
 
-# Alertmanager -> Discord webhook, and Grafana's OIDC calls to Keycloak's
-# external hostname (#32 — resolves back through ingress-nginx's LoadBalancer
-# IP, within this 0.0.0.0/0 range).
+# Alertmanager -> Discord webhook and Grafana's plugin/update calls. The pod
+# network is excepted: an ipBlock matches pod IPs too, so without it 0.0.0.0/0
+# would reach port 443 of every pod in the cluster.
 resource "kubernetes_network_policy" "allow_internet_egress" {
   metadata {
     name      = "allow-internet-egress"
@@ -743,7 +825,36 @@ resource "kubernetes_network_policy" "allow_internet_egress" {
     egress {
       to {
         ip_block {
-          cidr = "0.0.0.0/0"
+          cidr   = "0.0.0.0/0"
+          except = [var.pod_cidr]
+        }
+      }
+      ports {
+        port     = "443"
+        protocol = "TCP"
+      }
+    }
+  }
+}
+
+# Grafana's OIDC calls to Keycloak's external hostname (#32) resolve to
+# ingress-nginx's LoadBalancer IP and are DNAT'ed to an ingress-nginx pod.
+resource "kubernetes_network_policy" "allow_ingress_nginx_egress" {
+  metadata {
+    name      = "allow-ingress-nginx-egress"
+    namespace = kubernetes_namespace.monitoring.metadata[0].name
+  }
+
+  spec {
+    pod_selector {
+      match_labels = { "app.kubernetes.io/name" = "grafana" }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        namespace_selector {
+          match_labels = { "kubernetes.io/metadata.name" = "ingress-nginx" }
         }
       }
       ports {

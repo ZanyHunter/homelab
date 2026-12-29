@@ -64,12 +64,19 @@ variable "network_cidr" {
   description = "This environment's k8s VLAN subnet (e.g. 192.168.160.0/27) — used to scope NetworkPolicy CIDR blocks that allow traffic from node IPs (apiserver -> webhook ingress). See tofu/modules/network/variables.tf's network_cidr for the full picture."
 }
 
+variable "pod_cidr" {
+  type        = string
+  default     = "10.244.0.0/16"
+  description = "Cluster pod network CIDR (Talos' default podSubnets, never overridden in talos-cluster). Used by NetworkPolicies that must cover every pod (ingress-nginx's backend egress) or must exclude pod IPs from a 0.0.0.0/0 internet rule."
+}
+
 variable "ceph" {
-  description = "Config for ceph-csi's connection to the existing external Ceph cluster (#28) — pool_name comes from the talos-cluster unit's output (the pool it actually created), cluster_id/monitors are static env.hcl facts about the shared physical cluster. See tofu/modules/talos-cluster/variables.tf's ceph variable for the full picture."
+  description = "Config for ceph-csi's connection to the existing external Ceph cluster (#28) — pool_name comes from the talos-cluster unit's output (the pool it actually created), cluster_id/monitors are static env.hcl facts about the shared physical cluster. public_network is the CIDR the OSDs listen on (NetworkPolicy egress for ceph-csi's provisioner); it defaults to the /24 of the first monitor. See tofu/modules/talos-cluster/variables.tf's ceph variable for the full picture."
   type = object({
-    pool_name  = string
-    cluster_id = string
-    monitors   = list(string)
+    pool_name      = string
+    cluster_id     = string
+    monitors       = list(string)
+    public_network = optional(string)
   })
 }
 

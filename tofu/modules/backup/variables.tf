@@ -1,3 +1,8 @@
+variable "network_cidr" {
+  type        = string
+  description = "This environment's k8s VLAN subnet (e.g. 192.168.160.0/27) — used to scope the NetworkPolicy rule that lets Velero reach the apiserver on the control-plane node IPs. See tofu/modules/network/variables.tf's network_cidr for the full picture."
+}
+
 variable "chart_versions" {
   type = object({
     minio  = string

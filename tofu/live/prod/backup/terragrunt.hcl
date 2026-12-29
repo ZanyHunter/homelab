@@ -69,4 +69,5 @@ inputs = {
   nfs_storage_class_name        = dependency.core_addons.outputs.nfs_storage_class_name
   ceph_storage_class_name       = dependency.core_addons.outputs.ceph_rbd_storage_class_name
   garage                        = include.env.locals.garage
+  network_cidr                  = include.env.locals.network_cidr
 }

@@ -19,9 +19,9 @@ replacements:
           - spec.egress.0.to.0.ipBlock.cidr
       - select:
           kind: NetworkPolicy
-          name: allow-kubernetes-api-egress-jobs
+          name: allow-apiserver-egress
         fieldPaths:
-          - spec.egress.0.to.0.ipBlock.cidr
+          - spec.egress.1.to.0.ipBlock.cidr
       - select:
           kind: NetworkPolicy
           name: allow-webhook-ingress

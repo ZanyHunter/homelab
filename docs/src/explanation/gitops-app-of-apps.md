@@ -72,7 +72,7 @@ Merging to `main` deploys, so `.github/workflows/validate.yml` checks every pull
 - **Docs**: `mdbook build docs`.
 - **Workflows**: `actionlint`.
 
-What CI does not do: `tofu plan` (it needs decrypted provider credentials and a live Proxmox/Unifi/Cloudflare, so it stays a local step the operator runs against prod), render `overlays/dev`, or prove secrets decrypt, since ksops itself is only exercised by Argo CD. The checks are not set as required status checks in the repository ruleset.
+What CI does not do: `tofu plan` (it needs decrypted provider credentials and a live Proxmox/Unifi/Cloudflare, so it stays a local step the operator runs against prod), prove secrets decrypt, since ksops itself is only exercised by Argo CD. The checks are not set as required status checks in the repository ruleset.
 
 ## ksops: encrypted manifests under apps/
 

@@ -115,7 +115,7 @@ Keep `docs/src/` in sync with infrastructure changes as part of the same change/
 
 Worth revisiting as this repo matures further:
 
-- **No CI** — no automated `tofu plan`/`validate` on PRs yet. Worth adding once the branch/PR workflow is in regular use.
+- **Partial CI** — `.github/workflows/validate.yml` runs `tofu fmt`/`validate`, prod kustomize renders + kubeconform, the docs build and actionlint on PRs (not required checks). No `tofu plan` in CI: it needs the age key and provider credentials, which stay off GitHub; see `docs/src/explanation/gitops-app-of-apps.md`.
 - **No pre-prod environment** — dev is retired, so every change reaches prod without a live rehearsal; the safety net is the rollback path in the Git workflow section, which is only as good as backup coverage. Prod's default `BackupStorageLocation` points at Garage (cutover from MinIO, #108, done); MinIO is still deployed but unreferenced until it is retired. Backups silently stopped on 2026-11-15 (Garage 2.4.1 broke Velero's tarball downloads, and a Velero queue leak left backups `Queued`), so check the newest *Completed* backup's age, not just that the location is `Available`. A fresh backup and a restore were verified on prod on 2026-12-18 (see `docs/src/explanation/backup-and-restore.md`); nothing can be rehearsed on a second cluster any more, so any change to the backup path needs that same proof.
 
 - **NAS is not IaC-managed** — manual today.

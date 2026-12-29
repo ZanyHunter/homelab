@@ -10,7 +10,7 @@
 # semantics that aren't actually verified. See docs/src/explanation/matrix.md.
 #
 # Three tokens get substituted into this same multi-line blob by
-# overlays/{dev,prod}/kustomization.yaml's replacements: — __DOMAIN_NAME__
+# overlays/<env>/kustomization.yaml's replacements: — __DOMAIN_NAME__
 # (server_name, Matrix's apex-based identity — see matrix.md),
 # __APP_HOSTNAME__ (public_baseurl, the actual subdomain Synapse runs on),
 # and __MATRIX_CALLS_HOSTNAME__ (matrix_rtc's livekit_service_url, #72 —

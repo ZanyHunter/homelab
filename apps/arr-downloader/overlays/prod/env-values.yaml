@@ -6,8 +6,7 @@
 # nfs-downloads-path is a new Downloads/ subdirectory inside Jellyfin's real
 # jellyfin-media export (create by hand: mkdir -p
 # /mnt/Main/jellyfin-media/{Downloads,Movies,TV Shows} on the NAS if not
-# already present, chowned to uid/gid 1000) -- see downloads-pv.yaml's own
-# comment for why this differs from dev's isolated path.
+# already present, chowned to uid/gid 1000).
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -9,22 +9,19 @@
 #
 # Static PV/PVC pointing directly into Jellyfin's existing jellyfin-media NFS
 # export (apps/jellyfin/base/media-pv.yaml), at a dedicated YouTube/
-# subdirectory -- not a normal per-environment dynamically-provisioned PVC on
-# nfs-dev/nfs-prod like this file used to be. Since Jellyfin already mounts
+# subdirectory -- not a normal dynamically-provisioned PVC on nfs-prod like
+# this file used to be. Since Jellyfin already mounts
 # that export's entire root read-only at /media, anything Pinchflat writes
 # here shows up under /media/YouTube with zero changes needed on Jellyfin's
 # side -- just a manually-added Library pointed at that path (see
 # docs/src/explanation/self-hosted-apps.md).
 #
-# Deliberately shared across dev and prod, same exception as jellyfin-media
-# itself, rather than the per-environment split every other app's NFS-backed
-# PVC gets: the user explicitly chose simplicity (one directory, no
-# per-environment tokens/exports to manage) over isolation here, having
-# weighed and accepted the one real tradeoff -- if dev's and prod's
-# subscriptions ever overlap, both could write the same filename around the
-# same time (a harmless same-content overwrite in practice, not corruption).
-# This is why storageClassName/capacity are fixed values below rather than
-# env-values.yaml tokens.
+# A fixed path, same exception as jellyfin-media itself, rather than the
+# per-environment dynamically-provisioned PVC every other app's NFS-backed
+# storage gets: the user explicitly chose simplicity (one directory, no
+# per-environment tokens/exports to manage). This is why
+# storageClassName/capacity are fixed values below rather than env-values.yaml
+# tokens.
 #
 # accessModes: ReadWriteMany (not Jellyfin's ReadOnlyMany) and no
 # mountOptions: [ro] -- Pinchflat needs to write here, unlike Jellyfin's own

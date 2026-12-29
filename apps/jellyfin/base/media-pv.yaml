@@ -1,12 +1,10 @@
-# Deliberate, explicit exception to this repo's "dev and prod share no
-# infrastructure" rule (see CLAUDE.md's opening section): the real media
-# library is one physical collection (~225GiB today) already NFS-exported
-# from the NAS to BOTH VLANs, and the user chose to have both dev's and
-# prod's Jellyfin read it in place rather than duplicate 225GiB+ across two
-# separate copies -- there's no per-environment "dev media" the way every
-# other app's NFS-backed data is scoped. This file is identical in both
-# overlays for exactly that reason: the NFS server/path aren't
-# environment-specific here, so they don't belong in env-values.yaml.
+# Deliberate, explicit exception to per-environment NFS storage: the real
+# media library is one physical collection (~225GiB today) already
+# NFS-exported from the NAS, and the user chose to read it in place rather
+# than duplicate 225GiB+ across separate copies -- there's no
+# per-environment media the way every other app's NFS-backed data is
+# scoped. The NFS server/path aren't environment-specific here, so they
+# don't belong in env-values.yaml.
 #
 # First static (not dynamically-provisioned) PV/PVC pair in this repo. Every
 # other NFS-backed PVC elsewhere binds to a fresh, empty, dynamically

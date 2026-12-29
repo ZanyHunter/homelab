@@ -1,7 +1,6 @@
 # Synapse's media_store — uploaded images/videos/files. Unlike Jellyfin's
-# media library, this is fresh/empty and genuinely per-environment, so it's
-# a normal dynamically-provisioned PVC on the existing nfs-dev/nfs-prod
-# StorageClass, same shape as Paperless-ngx's document library — no static
+# media library, this is fresh/empty, so it's a normal
+# dynamically-provisioned PVC on the existing nfs-prod StorageClass, same shape as Paperless-ngx's document library — no static
 # PV, no shared export. No Velero annotation: same "NAS's own offsite
 # backup already covers it" reasoning as every other NFS-backed media PVC
 # in this repo (Immich, Paperless-ngx, Jellyfin).

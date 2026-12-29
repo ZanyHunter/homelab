@@ -27,9 +27,11 @@ Do this first so no one meets the prompt for the first time mid-task. Open the a
 {{#endtab }}
 {{#endtabs }}
 
-1. **Signing in** → **Passkey** → *Set up a passkey*. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).
-2. **Signing in** → **Authenticator application** → *Set up*. Scan the QR code with an authenticator app and enter a code.
+1. **Signing in** → **Authenticator application** → *Set up*. Scan the QR code with an authenticator app and enter a code. Do this first.
+2. **Signing in** → **Passkey** → *Set up a passkey*. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).
 3. Sign out and back in once to check it works.
+
+> **Enroll the authenticator app before any passkey.** The flow only checks that an authenticator app is enrolled, not a passkey. An enforced account with a passkey but no authenticator app can sign in with the password alone and enroll a new authenticator app, so the passkey adds nothing there. Never leave an enforced account with a passkey only.
 
 The passkey is bound to the Keycloak hostname (`keycloak.thepugh.family`). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.
 

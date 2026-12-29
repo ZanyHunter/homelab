@@ -78,8 +78,8 @@ keycloak    data-keycloak-postgres-0 postgres  PASS    14 tables, rows drill/liv
 *(Illustrative layout, not output from a run.)* Every app gets a `restore` row (the Velero restore plus the `PodVolumeRestore` count) and one row per annotated volume.
 
 - **PASS**: the check held.
-- **WARN**: restored, but something could not be compared (live database unreachable) or a table's row count differs from live by more than `DRILL_ROW_TOLERANCE_PCT` (at least 20 rows). The backup is up to a day old, so small drift is normal; a large one on a table that should be stable deserves a look.
-- **FAIL**: the restore did not complete, `PodVolumeRestore` count did not match, a table is missing or empty, a file volume is empty or differs from the bytes the backup recorded by more than `DRILL_FILE_TOLERANCE_PCT`, a SQLite file fails `integrity_check`, an unreadable file was found, or a safety check tripped. Exit status is 1 if any row is FAIL, 3 if cleanup did not finish.
+- **WARN**: restored, but something could not be compared (live database unreachable) or a table's row count differs from live by more than `DRILL_ROW_TOLERANCE_PCT` (at least 20 rows), or a table is empty in the restore while live has rows. The backup is up to a day old, so small drift is normal, and a table that only started filling after the backup (an event log enabled that day, new sessions) is empty in the restore without any data lost; a large drift on a table that should be stable deserves a look.
+- **FAIL**: the restore did not complete, `PodVolumeRestore` count did not match, a table is missing, the total row count is more than `DRILL_ROW_TOLERANCE_PCT` below live, a file volume is empty or differs from the bytes the backup recorded by more than `DRILL_FILE_TOLERANCE_PCT`, a SQLite file fails `integrity_check`, an unreadable file was found, or a safety check tripped. Exit status is 1 if any row is FAIL, 3 if cleanup did not finish.
 
 Before cleanup, the script saves `velero restore describe --details`, the restore log, the `PodVolumeRestore` objects and the drill namespace's pods, PVCs and events to `./restore-drill-logs/` (gitignored). Read those first when something fails.
 

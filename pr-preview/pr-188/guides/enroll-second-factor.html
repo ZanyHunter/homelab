@@ -36,7 +36,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-41f9c8f0.js";
+            window.path_to_searchindex_js = "../searchindex-1cdf3ab9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-a4cef727.js"></script>
@@ -187,6 +187,7 @@
 <li><strong>A passkey</strong> (WebAuthn: a phone, a laptop’s Touch ID/Windows Hello, a security key, or a password manager that stores passkeys). Signing in with a passkey skips the password and any further prompt; it already proves possession plus a PIN or biometric.</li>
 <li><strong>A TOTP code</strong> from an authenticator app, asked after the password when no passkey was used.</li>
 </ul>
+<p>After a password sign-in an enforced account is asked for its TOTP code if it has one, otherwise for its passkey, and only an account with neither is walked through TOTP setup. The password alone never lets an account add a factor.</p>
 <p>Who must use one is staged by Tofu (<code>mfa_enforce_all</code> in <code>tofu/live/prod/env.hcl</code>):</p>
 <div class="table-wrapper">
 <table>
@@ -194,12 +195,12 @@
 <tr><th><code>keycloak_mfa_enforce_all</code></th><th>Must use a second factor</th></tr>
 </thead>
 <tbody>
-<tr><td><code>false</code> (initial)</td><td>Members of <code>platform-admins</code> (the group carries the <code>mfa-required</code> realm role). Anyone else who enrolled voluntarily is still prompted.</td></tr>
+<tr><td><code>false</code> (initial)</td><td>Members of <code>platform-admins</code> (the group carries the <code>mfa-required</code> realm role). Anyone else who enrolled an authenticator app is still prompted.</td></tr>
 <tr><td><code>true</code></td><td>Every user, except holders of the <code>mfa-exempt</code> realm role (break-glass or non-human accounts only).</td></tr>
 </tbody>
 </table>
 </div>
-<p>An account that has not enrolled yet is walked through TOTP setup at its next password sign-in; it cannot skip it.</p>
+<p>An account that has not enrolled anything yet is walked through TOTP setup at its next password sign-in; it cannot skip it.</p>
 <h2 id="enroll-before-it-is-enforced"><a class="header" href="#enroll-before-it-is-enforced">Enroll before it is enforced</a></h2>
 <p>Do this first so no one meets the prompt for the first time mid-task. Open the account console:</p>
 <div class="mdbook-tabs-container" data-tabglobal="domain">
@@ -218,13 +219,11 @@
 </div>
 
 <ol>
-<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code. Do this first.</li>
+<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code.</li>
 <li><strong>Signing in</strong> → <strong>Passkey</strong> → <em>Set up a passkey</em>. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).</li>
 <li>Sign out and back in once to check it works.</li>
 </ol>
-<blockquote>
-<p><strong>Enroll the authenticator app before any passkey.</strong> The flow only checks that an authenticator app is enrolled, not a passkey. An enforced account with a passkey but no authenticator app can sign in with the password alone and enroll a new authenticator app, so the passkey adds nothing there. Never leave an enforced account with a passkey only.</p>
-</blockquote>
+<p>Either order works, and one factor is enough to be let in. An account with a passkey but no authenticator app is asked for the passkey after its password, so a stolen password cannot enroll a new authenticator app. An account with an authenticator app is asked for the code even if it also has a passkey; the passkey sign-in button skips the code.</p>
 <p>The passkey is bound to the Keycloak hostname (<code>keycloak.thepugh.family</code>). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.</p>
 <h2 id="lost-device-or-factor"><a class="header" href="#lost-device-or-factor">Lost device or factor</a></h2>
 <ul>
@@ -243,8 +242,18 @@
 <h2 id="how-the-flow-is-built"><a class="header" href="#how-the-flow-is-built">How the flow is built</a></h2>
 <p><code>tofu/modules/keycloak-realm/mfa.tf</code> binds a custom browser flow, <code>browser-mfa</code>, in place of the built-in one. After the username and password form it has two conditional sub-flows:</p>
 <ol>
-<li><strong>enforced</strong>: applies to users in scope (see the table) who did not sign in with a passkey. It contains a <em>required</em> OTP form, which is what forces enrollment. An <em>alternative</em> OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.</li>
-<li><strong>optional</strong>: applies to everyone else and prompts only if they enrolled a factor, as Keycloak’s own flow does.</li>
+<li>
+<p><strong>enforced</strong>: applies to users in scope (see the table) who did not sign in with a passkey. It has three conditional steps, run in order, and the later ones only run if the earlier ones did not:</p>
+<ol>
+<li>the user has a TOTP credential: the OTP form;</li>
+<li>otherwise the user has a passkey: the passwordless WebAuthn authenticator as the second step;</li>
+<li>otherwise the user has neither: a <em>required</em> OTP form, which is what forces TOTP enrollment. An <em>alternative</em> OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.</li>
+</ol>
+<p>Step 3 is guarded by “Condition - sub-flow executed” on steps 1 and 2. Without that guard, a user holding only a passkey would reach the required OTP form and could enroll a new authenticator app with the password alone.</p>
+</li>
+<li>
+<p><strong>optional</strong>: applies to everyone else and prompts only if they enrolled a factor, as Keycloak’s own flow does. It checks for a TOTP credential or a two-factor WebAuthn credential, not for a passkey, so someone outside the enforced set with only a passkey signs in with the password alone until they are enforced.</p>
+</li>
 </ol>
 <p>Recovery codes are not in the flow: they would need an alternative execution next to the OTP form, which does not enroll. Use a second passkey as the spare factor instead.</p>
 <p>Only the browser flow is changed. No client in the realm uses direct-access grants, and there is no upstream identity provider.</p>

@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b5607fa0.js";
+            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-b6277beb.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -209,6 +209,7 @@ velero schedule get
 <h2 id="restoring-into-a-fresh-cluster"><a class="header" href="#restoring-into-a-fresh-cluster">Restoring into a fresh cluster</a></h2>
 <p>Since Velero’s own <code>BackupStorageLocation</code> points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (<code>terragrunt run --all apply</code> after <code>terragrunt run --all destroy</code>, or onto new hardware) that reconnects to the <em>same</em> NFS export will have a working, populated <code>BackupStorageLocation</code> again as soon as <code>helm_release.velero</code> applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply.</p>
 <p>For the actual restore commands (and the real backup → delete → restore round-trip this was verified against), see the <a href="../guides/restore-from-a-backup.html">Restore From a Backup</a> guide.</p>
+<p><strong>Only one restore has ever been proven end to end (see above), while 17 volumes in 15 namespaces are backed up.</strong> <a href="../guides/restore-drill.html">Run a Restore Drill</a> restores each of them into a throwaway <code>drill-&lt;app&gt;</code> namespace on prod, verifies the data and cleans up; it is how a backup change or a new annotated app gets proven.</p>
 
                     </main>
 

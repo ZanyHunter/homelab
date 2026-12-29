@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b5607fa0.js";
+            window.path_to_searchindex_js = "searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-b6277beb.js"></script>
+        <script src="toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -469,8 +469,105 @@ velero restore describe &lt;restore-name&gt;
 kubectl get all -n &lt;namespace&gt;
 </code></pre>
 <p>This was verified end-to-end while standing up Velero: a namespace with a test <code>ConfigMap</code> was backed up, the namespace was deleted outright, and <code>velero restore create --from-backup ... --wait</code> brought the namespace and the <code>ConfigMap</code>’s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a <code>ceph-rbd-dev</code> PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.</p>
+<p>To prove every annotated volume restores without touching live data, use <a href="#run-a-restore-drill">Run a Restore Drill</a>.</p>
 <h2 id="restoring-into-a-fresh-cluster"><a class="header" href="#restoring-into-a-fresh-cluster">Restoring into a fresh cluster</a></h2>
 <p>Since Velero’s own <code>BackupStorageLocation</code> points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (<a href="#deploy-from-scratch">Deploy From Scratch</a> after a full destroy, or onto new hardware) that reconnects to the <em>same</em> NFS export will have a working, populated <code>BackupStorageLocation</code> again as soon as <code>helm_release.velero</code> applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply. The commands above then work exactly the same against the freshly-rebuilt cluster.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="run-a-restore-drill"><a class="header" href="#run-a-restore-drill">Run a Restore Drill</a></h1>
+<p><code>scripts/restore-drill.sh</code> restores the newest suitable Velero backup of an app into a throwaway <code>drill-&lt;app&gt;</code> namespace, checks that the data in it is usable, prints a PASS/WARN/FAIL table and deletes everything it created. It covers every namespace that has a pod annotated <code>backup.velero.io/backup-volumes</code> (15 namespaces, 17 volumes today).</p>
+<p>The script has been dry-run against prod only. Nobody has executed it yet; the first <code>--execute</code> run is the real test of this guide, so correct this page with what that run shows.</p>
+<h2 id="when-to-run-it"><a class="header" href="#when-to-run-it">When to run it</a></h2>
+<ul>
+<li>Before trusting a change to the backup path: Velero, Garage, kopia, the node-agent, the Ceph CSI driver, or a Talos/Kubernetes upgrade.</li>
+<li>After onboarding an app with a Ceph-backed volume (does the new annotation actually produce a restorable backup?).</li>
+<li>Every few months, so that “backups are <code>Completed</code>” keeps meaning “backups restore”.</li>
+</ul>
+<p>Run it from your own shell with the prod <code>kubectl</code> context active. It needs <code>kubectl</code>, <code>velero</code>, <code>jq</code>, <code>awk</code>, <code>column</code>, <code>flock</code> and <code>timeout</code>; <code>mise install</code> provides the first two at the pinned versions.</p>
+<h2 id="what-it-proves-and-what-it-does-not"><a class="header" href="#what-it-proves-and-what-it-does-not">What it proves, and what it does not</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Proves</th><th>Does not prove</th></tr>
+</thead>
+<tbody>
+<tr><td>The backup tarball can be downloaded from Garage and a Velero restore of the namespace completes</td><td>That the live app boots on the restored data (apps are deliberately never started, see below)</td></tr>
+<tr><td>Every <code>PodVolumeBackup</code> of the namespace has a kopia snapshot that restores (<code>PodVolumeRestore</code> count equals <code>PodVolumeBackup</code> count)</td><td>Restoring a whole cluster or a namespace in place over live data</td></tr>
+<tr><td>Postgres starts on the restored data directory and every table of the live database exists in it with a plausible number of rows</td><td>Anything about NFS-backed data: Immich’s library, Paperless’s documents, Matrix media and Pinchflat/Jellyfin media are protected by the NAS, not by Velero, and the drill recreates those volumes empty</td></tr>
+<tr><td>File volumes restore with the byte count the backup recorded, are readable by the app’s own uid, and every SQLite file passes <code>PRAGMA integrity_check</code></td><td>Application-level consistency (a file-level snapshot of a live SQLite or Postgres directory is crash-consistent at best; the checks below detect corruption, not lost transactions)</td></tr>
+<tr><td>The restore works with the repository, credentials and Garage as they are today</td><td>Disaster recovery onto new hardware (see <a href="#deploy-from-scratch">Deploy From Scratch</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="run-it"><a class="header" href="#run-it">Run it</a></h2>
+<p>Always start with the dry run, which only issues read-only <code>kubectl get</code> calls and prints the plan per app:</p>
+<pre><code class="language-bash">scripts/restore-drill.sh --all
+</code></pre>
+<p>Then drill one low-risk app for real. <code>lubelogger</code> has a 10 KB volume and no database:</p>
+<pre><code class="language-bash">scripts/restore-drill.sh --app lubelogger --execute
+</code></pre>
+<p>It prints the plan, asks you to type the context name (<code>--yes</code> skips this) and then runs. Expect a few minutes (estimate, see below). When that is <code>PASS</code>, try a Postgres app (<code>keycloak</code>, 70 MB), then everything:</p>
+<pre><code class="language-bash">scripts/restore-drill.sh --all --execute
+</code></pre>
+<p><code>--all</code> drills one namespace at a time, cleaning up before it starts the next, so at most one app’s volumes exist at once. <code>--backup &lt;name&gt;</code> pins a backup instead of the newest suitable one (single <code>--app</code> only). Knobs, all environment variables: <code>DRILL_RESTORE_TIMEOUT</code> (default 5400 s), <code>DRILL_POD_TIMEOUT</code> (1800 s), <code>DRILL_CLEANUP_TIMEOUT</code> (1800 s), <code>DRILL_FILE_TOLERANCE_PCT</code> (10), <code>DRILL_ROW_TOLERANCE_PCT</code> (25), <code>DRILL_CHECK_IMAGE</code>, <code>DRILL_HOLD_IMAGE</code>, <code>DRILL_DIAG_DIR</code>.</p>
+<p>The pod timeouts are long on purpose: kernel RBD devices on the workers stall for up to about 24 minutes, roughly seven times a day (#165), and every drill volume is a freshly mapped RBD device. A stall during a drill shows up as a slow step, not a failure, unless it outlasts a timeout.</p>
+<h2 id="how-a-restore-is-kept-away-from-live-state"><a class="header" href="#how-a-restore-is-kept-away-from-live-state">How a restore is kept away from live state</a></h2>
+<p>The drill runs on the only cluster there is, so every restore is shaped to touch nothing outside <code>drill-&lt;app&gt;</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Hazard</th><th>Control</th></tr>
+</thead>
+<tbody>
+<tr><td>Restore into the wrong cluster</td><td>The script refuses unless the current context is <code>admin@prod</code> (<code>DRILL_CONTEXT</code>), <code>ceph-rbd-prod</code> exists, and the Velero <code>default</code> location is <code>Available</code></td></tr>
+<tr><td>Deleting something that is not a drill object</td><td>Everything created carries <code>homelab.drill=true</code>; the namespace must also match <code>drill-*</code>; every delete first re-reads that label and refuses otherwise</td></tr>
+<tr><td>Same hostname, certificates, DNS</td><td>Ingresses, cert-manager <code>Certificate</code>/<code>Order</code>/<code>Challenge</code>, ExternalSecrets, Jobs, CronJobs, DaemonSets and NetworkPolicies are excluded from the restore, and the namespace is checked for them afterwards</td></tr>
+<tr><td>Cluster-scoped objects</td><td><code>--include-cluster-resources=false</code>: no PersistentVolume, ClusterRole or Namespace object is restored. PVCs have <code>spec.volumeName</code> stripped by a Velero resource modifier, so each one provisions a fresh volume</td></tr>
+<tr><td>The live NFS volumes (Jellyfin’s media library, Pinchflat’s downloads)</td><td>Both are static NFS PVs. Their PVCs are rewritten to an empty 1 Gi volume on the default <code>nfs-prod</code> class, so a drill pod can never mount <code>/mnt/Main/jellyfin-media</code>. After the restore the script fails the run if any PV with an in-tree NFS path is bound into a <code>drill-*</code> namespace</td></tr>
+<tr><td><code>LoadBalancer</code> Services (MetalLB addresses)</td><td>The app is refused if its live namespace has one. None of the 15 do today (only ingress-nginx and LiveKit have)</td></tr>
+<tr><td>An app starting on restored data and talking to live services (Keycloak joining the live cluster, changedetection.io sending notifications)</td><td>Only Postgres pods run. Annotated app pods get an extra init container (<code>homelab-drill-hold</code>, the <code>pause</code> image) after Velero’s <code>restore-wait</code>: the volume is restored, then the pod stops in <code>Init</code>. Every other pod gets an unusable <code>schedulerName</code>. A per-namespace <code>ValidatingAdmissionPolicy</code> is the hard guard: it denies any Pod create in the drill namespace that is not a Postgres pod, held, blocked or a drill checker, so a failed modifier produces a restore error instead of a running app</td></tr>
+<tr><td>Argo CD adopting or pruning drill objects</td><td>The <code>argocd.argoproj.io/instance</code> label and tracking annotation are stripped from everything restored</td></tr>
+<tr><td>Pod Security</td><td>The drill namespace copies the live namespace’s <code>pod-security.kubernetes.io/*</code> labels</td></tr>
+</tbody>
+</table>
+</div>
+<p>NetworkPolicies are probably not enforced on this cluster (plain Flannel), so none of this relies on them; that is why the restored policies are excluded rather than trusted.</p>
+<p>Before it restores anything the script creates the namespace and the policy, then proves the policy works with two server-side dry-run canary pods: an unlabelled pod must be denied, a <code>homelab.drill=true</code> pod must be admitted. If either canary fails, it stops with nothing restored.</p>
+<h2 id="reading-the-result"><a class="header" href="#reading-the-result">Reading the result</a></h2>
+<pre><code class="language-text">APP         VOLUME                   KIND      RESULT  DETAIL
+lubelogger  -                        restore   PASS    1/1 PodVolumeRestores Completed in 142s
+lubelogger  lubelogger-data          files     PASS    9 files, 10194B restored vs 10194B in backup (0% off); sqlite 1 checked, 0 bad; unreadable 0
+keycloak    data-keycloak-postgres-0 postgres  PASS    14 tables, rows drill/live 5120/5133
+</code></pre>
+<p><em>(Illustrative layout, not output from a run.)</em> Every app gets a <code>restore</code> row (the Velero restore plus the <code>PodVolumeRestore</code> count) and one row per annotated volume.</p>
+<ul>
+<li><strong>PASS</strong>: the check held.</li>
+<li><strong>WARN</strong>: restored, but something could not be compared (live database unreachable) or a table’s row count differs from live by more than <code>DRILL_ROW_TOLERANCE_PCT</code> (at least 20 rows). The backup is up to a day old, so small drift is normal; a large one on a table that should be stable deserves a look.</li>
+<li><strong>FAIL</strong>: the restore did not complete, <code>PodVolumeRestore</code> count did not match, a table is missing or empty, a file volume is empty or differs from the bytes the backup recorded by more than <code>DRILL_FILE_TOLERANCE_PCT</code>, a SQLite file fails <code>integrity_check</code>, an unreadable file was found, or a safety check tripped. Exit status is 1 if any row is FAIL, 3 if cleanup did not finish.</li>
+</ul>
+<p>Before cleanup, the script saves <code>velero restore describe --details</code>, the restore log, the <code>PodVolumeRestore</code> objects and the drill namespace’s pods, PVCs and events to <code>./restore-drill-logs/</code> (gitignored). Read those first when something fails.</p>
+<h2 id="cost-and-duration"><a class="header" href="#cost-and-duration">Cost and duration</a></h2>
+<p>The drill creates, per app, the Ceph RBD volumes of the namespace at their live sizes (thin provisioned, so nothing like the nominal size is written; sizes are printed per app in the plan). Unannotated PVCs of the namespace are recreated empty too, including NFS ones such as Immich’s 200 Gi library volume, which is only an empty directory. Largest data restores: Jellyfin’s config volume (about 1.5 GB), Immich’s Postgres (about 1.2 GB); everything else is below 100 MB.</p>
+<p>[INFERENCE, not measured] A small app should take 5 to 10 minutes end to end (restore, a checker pod that pulls <code>python:3.13-alpine</code> on first use, deleting the namespace and the RBD image), Jellyfin and Immich 10 to 20, and <code>--all</code> roughly three hours before any RBD stall. Replace these with measured numbers after the first runs.</p>
+<p>Running pods, Pending pods and <code>Init</code> pods in <code>drill-*</code> namespaces can trip the kube-prometheus-stack pod alerts and reach Discord; a silence on <code>namespace=~"drill-.*"</code> is your call.</p>
+<h2 id="if-it-is-interrupted-or-cleanup-fails"><a class="header" href="#if-it-is-interrupted-or-cleanup-fails">If it is interrupted, or cleanup fails</a></h2>
+<p><code>Ctrl-C</code>, a terminated shell or a failed step runs the same cleanup as a normal finish: delete the Restore, the drill namespace, the modifier ConfigMap and the admission policy, and wait until the Ceph PVs behind the drill PVCs are gone. If the script itself was killed hard (<code>kill -9</code>, lost terminal), or it ends with <code>CLEANUP INCOMPLETE</code>:</p>
+<pre><code class="language-bash">scripts/restore-drill.sh --cleanup            # lists what carries homelab.drill=true
+scripts/restore-drill.sh --cleanup --execute  # deletes it
+kubectl get ns,pv | grep -i drill             # should print nothing
+</code></pre>
+<p>A namespace stuck <code>Terminating</code> is almost always a pod waiting for an RBD device to unmap; give it the stall time and re-run <code>--cleanup</code>. A PV that outlives its namespace is a leaked Ceph image: delete the PV only after confirming its claim was in a <code>drill-*</code> namespace.</p>
+<p>Nothing the drill creates is cluster-wide except the <code>ValidatingAdmissionPolicy</code> and its binding (both labelled and named <code>homelab-drill-&lt;app&gt;-&lt;run&gt;</code>) and, if the cluster misbehaves, a stray PV. Nothing in a live namespace is ever written to; the only reads of live state are <code>get</code> calls, and <code>exec</code> of a read-only <code>psql</code> in the live Postgres pod for the row comparison.</p>
+<h2 id="what-could-still-go-wrong"><a class="header" href="#what-could-still-go-wrong">What could still go wrong</a></h2>
+<ul>
+<li><strong>A Velero modifier fails silently.</strong> Velero records a modifier error but still creates the object unmodified. The admission policy covers the pod rules. An unmodified PVC keeps its <code>spec.volumeName</code>, which names a PV already bound to a live claim, so it stays <code>Pending</code> instead of binding live data; the failure mode is a restore that hangs until <code>DRILL_RESTORE_TIMEOUT</code>, not a live-data hazard.</li>
+<li><strong><code>add /spec/initContainers/1</code></strong> assumes <code>restore-wait</code> is at index 0 (true in Velero 1.18) and that a pod has an init-container list when Velero injected one. If either changes, the pod is rejected by the admission policy and the volume is reported missing.</li>
+<li><strong>Garage or Velero stalls</strong> make the restore slow or hang until <code>DRILL_RESTORE_TIMEOUT</code>; the restore object is then deleted by cleanup, which does not stop a <code>PodVolumeRestore</code> already running on a node (it finishes into a volume that is being deleted).</li>
+<li><strong>Ceph load.</strong> Provisioning, restoring and deleting RBD volumes adds to the stalls described in #165. Do not run it during an upgrade, a backup (03:00 UTC is 22:00 EST) or a Ceph rebalance.</li>
+<li><strong>Postgres crash recovery</strong> on a copy of a live data directory can take minutes; a <code>FAIL</code> on readiness after <code>DRILL_POD_TIMEOUT</code> is a finding, not noise.</li>
+<li><strong>Live comparison is a read on prod.</strong> The row comparison runs <code>select count(*)</code> per table in the live Postgres pod with <code>default_transaction_read_only=on</code>; on the larger Immich and Paperless databases it is a visible, brief load.</li>
+<li><strong>Same cluster, same secrets.</strong> Restored Secrets (database passwords, OIDC client secrets, TLS keys) exist in the drill namespace for its lifetime. Anyone who can read secrets in <code>drill-*</code> can read them, as in the live namespace.</li>
+<li><strong>Not exercised in a drill:</strong> apps booting, Ingress/DNS/OIDC login, NFS data, cluster-scoped objects, <code>--existing-resource-policy</code>.</li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="migrate-storage-to-ceph"><a class="header" href="#migrate-storage-to-ceph">Migrate Storage to Ceph</a></h1>
 <p>How to move an existing StatefulSet’s PVC from the NFS-backed StorageClass onto the Ceph-backed one — e.g. because it’s a database that needs real block-storage locking semantics. See <a href="#ceph-backed-storage-for-databases">Ceph-Backed Storage</a> for why that distinction matters.</p>
@@ -516,6 +613,83 @@ kubectl get pods -n ceph-csi-rbd
 <li>Have them log out and back in to ArgoCD/Grafana (or any other app whose RBAC checks this group) — the <code>groups</code> claim is evaluated fresh on login.</li>
 </ol>
 <p>To revoke access, remove them from the group the same way.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="enroll-a-second-factor"><a class="header" href="#enroll-a-second-factor">Enroll a Second Factor</a></h1>
+<p>Keycloak’s <code>homelab</code> realm asks for a second factor when someone signs in with a password (#186). What counts:</p>
+<ul>
+<li><strong>A passkey</strong> (WebAuthn: a phone, a laptop’s Touch ID/Windows Hello, a security key, or a password manager that stores passkeys). Signing in with a passkey skips the password and any further prompt; it already proves possession plus a PIN or biometric.</li>
+<li><strong>A TOTP code</strong> from an authenticator app, asked after the password when no passkey was used.</li>
+</ul>
+<p>After a password sign-in an enforced account is asked for its TOTP code if it has one, otherwise for its passkey, and only an account with neither is walked through TOTP setup. The password alone never lets an account add a factor.</p>
+<p>Who must use one is staged by Tofu (<code>mfa_enforce_all</code> in <code>tofu/live/prod/env.hcl</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>keycloak_mfa_enforce_all</code></th><th>Must use a second factor</th></tr>
+</thead>
+<tbody>
+<tr><td><code>false</code> (initial)</td><td>Members of <code>platform-admins</code> (the group carries the <code>mfa-required</code> realm role). Anyone else who enrolled an authenticator app is still prompted.</td></tr>
+<tr><td><code>true</code></td><td>Every user, except holders of the <code>mfa-exempt</code> realm role (break-glass or non-human accounts only).</td></tr>
+</tbody>
+</table>
+</div>
+<p>An account that has not enrolled anything yet is walked through TOTP setup at its next password sign-in; it cannot skip it.</p>
+<h2 id="enroll-before-it-is-enforced"><a class="header" href="#enroll-before-it-is-enforced">Enroll before it is enforced</a></h2>
+<p>Do this first so no one meets the prompt for the first time mid-task. Open the account console:</p>
+<div class="mdbook-tabs-container" data-tabglobal="domain">
+<nav class="mdbook-tabs">
+<button class="mdbook-tab active" data-tabname="Production">Production</button>
+<button class="mdbook-tab" data-tabname="Development">Development</button>
+</nav>
+<div class="mdbook-tab-content" data-tabname="Production">
+<p><code>https://keycloak.thepugh.family/realms/homelab/account</code></p>
+</div>
+
+<div class="mdbook-tab-content hidden" data-tabname="Development">
+<p><code>https://keycloak.dev.thepugh.family/realms/homelab/account</code></p>
+</div>
+
+</div>
+
+<ol>
+<li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code.</li>
+<li><strong>Signing in</strong> → <strong>Passkey</strong> → <em>Set up a passkey</em>. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).</li>
+<li>Sign out and back in once to check it works.</li>
+</ol>
+<p>Either order works, and one factor is enough to be let in. An account with a passkey but no authenticator app is asked for the passkey after its password, so a stolen password cannot enroll a new authenticator app. An account with an authenticator app is asked for the code even if it also has a passkey; the passkey sign-in button skips the code.</p>
+<p>The passkey is bound to the Keycloak hostname (<code>keycloak.thepugh.family</code>). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.</p>
+<h2 id="lost-device-or-factor"><a class="header" href="#lost-device-or-factor">Lost device or factor</a></h2>
+<ul>
+<li>If a passkey still works on another device, sign in with that and fix the account console.</li>
+<li>Otherwise a realm admin removes the lost credential: Keycloak admin console (LAN/VPN only) → <code>homelab</code> realm → <strong>Users</strong> → the user → <strong>Credentials</strong> → delete the OTP or passkey. At the next password sign-in they enroll again.</li>
+<li>Admin console access does not depend on the <code>homelab</code> realm: the bootstrap <code>admin</code> account lives in the <code>master</code> realm and has no second factor, so it can always reset an admin locked out of <code>homelab</code>. Its password is in <code>kubectl get secret -n keycloak keycloak-admin-credentials</code>, and the console is reachable only from the LAN/VPN.</li>
+</ul>
+<h2 id="enforce-for-everyone"><a class="header" href="#enforce-for-everyone">Enforce for everyone</a></h2>
+<p>Only once every real account has enrolled (check <strong>Users</strong> → each user → <strong>Credentials</strong>):</p>
+<ol>
+<li>Set <code>keycloak_mfa_enforce_all = true</code> in <code>tofu/live/prod/env.hcl</code>, open a PR, then apply <code>keycloak-realm</code>.</li>
+<li>The plan should change only the two <code>keycloak_authentication_execution_config</code> resources (<code>mfa_enforced_role</code>, <code>mfa_optional_role</code>).</li>
+<li>Keycloak caches those settings: the <strong>first</strong> sign-in after the apply can still be judged by the previous setting. Check with a second sign-in.</li>
+</ol>
+<p>To undo, set it back to <code>false</code> and apply again.</p>
+<h2 id="how-the-flow-is-built"><a class="header" href="#how-the-flow-is-built">How the flow is built</a></h2>
+<p><code>tofu/modules/keycloak-realm/mfa.tf</code> binds a custom browser flow, <code>browser-mfa</code>, in place of the built-in one. After the username and password form it has two conditional sub-flows:</p>
+<ol>
+<li>
+<p><strong>enforced</strong>: applies to users in scope (see the table) who did not sign in with a passkey. It has three conditional steps, run in order, and the later ones only run if the earlier ones did not:</p>
+<ol>
+<li>the user has a TOTP credential: the OTP form;</li>
+<li>otherwise the user has a passkey: the passwordless WebAuthn authenticator as the second step;</li>
+<li>otherwise the user has neither: a <em>required</em> OTP form, which is what forces TOTP enrollment. An <em>alternative</em> OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.</li>
+</ol>
+<p>Step 3 is guarded by “Condition - sub-flow executed” on steps 1 and 2. Without that guard, a user holding only a passkey would reach the required OTP form and could enroll a new authenticator app with the password alone.</p>
+</li>
+<li>
+<p><strong>optional</strong>: applies to everyone else and prompts only if they enrolled a factor, as Keycloak’s own flow does. It checks for a TOTP credential or a two-factor WebAuthn credential, not for a passkey, so someone outside the enforced set with only a passkey signs in with the password alone until they are enforced.</p>
+</li>
+</ol>
+<p>Recovery codes are not in the flow: they would need an alternative execution next to the OTP form, which does not enroll. Use a second passkey as the spare factor instead.</p>
+<p>Only the browser flow is changed. No client in the realm uses direct-access grants, and there is no upstream identity provider.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="wire-up-the-arr-stack-sonarrradarrprowlarrqbittorrent"><a class="header" href="#wire-up-the-arr-stack-sonarrradarrprowlarrqbittorrent">Wire Up the *arr Stack (Sonarr/Radarr/Prowlarr/qBittorrent)</a></h1>
 <p>Everything in this guide lives entirely in each app’s own persistent runtime state (its Ceph-backed <code>/config</code> PVC) — none of it is captured in git, Kustomize, or Tofu. A PVC loss/recreation, or standing this app up fresh in a new environment (e.g. promoting to prod), needs every step here redone by hand. See <a href="#arr-stack-sonarrradarrprowlarrqbittorrent">*arr Stack</a> for the architecture and why none of this is templated.</p>
@@ -658,6 +832,180 @@ curl -s http://localhost:17878/api/v3/indexer -H "X-Api-Key: &lt;RADARR_API_KEY&
 <p>Confirmed live on dev: 185 real results with real seeder counts across all configured indexers.</p>
 <p>Not covered by this guide: an actual end-to-end grab (searching for a real show/movie in Sonarr/Radarr’s own UI, sending it to qBittorrent, and confirming the completed download gets hardlinked into <code>/media/Movies</code> or <code>/media/TV Shows</code>) — this exercises the same wiring set up here, just through each app’s own UI instead of its API.</p>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="enable-networkpolicy-enforcement"><a class="header" href="#enable-networkpolicy-enforcement">Enable NetworkPolicy Enforcement</a></h1>
+<p>The cluster’s 190-odd NetworkPolicies are accepted and ignored today: Flannel has no policy engine. This guide turns enforcement on with <a href="https://github.com/kubernetes-sigs/kube-network-policies">kube-network-policies</a> (why that engine, and how it sees traffic: <a href="#networkpolicies-and-pod-security-admission">NetworkPolicies and Pod Security Admission</a>), one node at a time, with a check per namespace and a rollback at every step.</p>
+<p><strong>You run all of this; nothing here is applied by a PR merge until Phase 3.</strong> Prod is the only cluster and has no pre-prod to rehearse on, so the order is: make the policies correct while they are inert, prove the engine on one worker, widen node by node, and only then hand it to ArgoCD.</p>
+<p>Enforcement is per pod: a pod is judged exactly when its node runs the agent, for its own egress and for traffic arriving at it. A half-rolled-out cluster is therefore consistent, just partially enforced.</p>
+<h2 id="phase-0-make-the-policies-correct-inert-safe-to-do-first"><a class="header" href="#phase-0-make-the-policies-correct-inert-safe-to-do-first">Phase 0: make the policies correct (inert, safe to do first)</a></h2>
+<ol>
+<li><strong>Merge the policy-fix PR.</strong> Its <code>apps/</code> changes sync through ArgoCD; with no engine they change nothing observable. Check <code>kubectl -n argocd get applications</code> is all <code>Synced</code>/<code>Healthy</code> afterwards.</li>
+<li><strong>Apply the three Tofu units yourself</strong> (<code>core-addons</code>, <code>observability</code>, <code>backup</code>; prod is denied to Claude). The plan must contain only <code>kubernetes_network_policy</code> changes. Expect, per unit:
+<ul>
+<li><code>core-addons</code>: updates in place to <code>allow_apiserver_egress</code> (6 namespaces) and <code>allow_webhook_ingress</code> (3) and <code>allow_internet_egress</code> (3); creates for <code>allow_apiserver_egress["ingress_nginx"]</code>, <code>allow_webhook_ingress["ingress_nginx"]</code>, <code>cert_manager_allow_dns01_self_check_egress</code>, <code>argocd_allow_ingress_nginx_egress</code>, <code>ceph_csi_rbd_allow_osd_egress</code>, <code>cloudflared_allow_edge_egress[0]</code>. <code>ingress_nginx_allow_backend_egress</code> shows no diff (the new <code>pod_cidr</code> default equals the old literal).</li>
+<li><code>observability</code>: updates to <code>allow_apiserver_egress</code>, <code>allow_scrape_targets_egress</code>, <code>allow_internet_egress</code>; creates for <code>allow_webhook_ingress</code>, <code>allow_node_exporter_egress</code>, <code>allow_ingress_nginx_egress</code>.</li>
+<li><code>backup</code>: update to <code>velero_allow_apiserver_egress</code>. The unit has a new required input <code>network_cidr</code>, already wired in <code>tofu/live/prod/backup/terragrunt.hcl</code>.
+Anything else in a plan (a Helm release, a Deployment) means stop and ask.</li>
+</ul>
+</li>
+<li><strong>Confirm the Ceph public network.</strong> <code>allow-ceph-osd-egress</code> defaults to the /24 of the first monitor (<code>192.168.150.0/24</code>). On a Proxmox node: <code>ceph config get mon public_network</code>. If it differs, set <code>ceph.public_network</code> in <code>tofu/live/prod/env.hcl</code> and re-apply <code>core-addons</code>.</li>
+<li><strong>Decide the features that stop working by design</strong> (list in the explanation page: changedetection.io and Mealie fetching URLs, Jellyfin metadata, Immich model downloads, Vaultwarden icons, Synapse push, Actual bank sync). Opening one is a pod-scoped <code>443</code> rule in that app’s <code>network-policies.yaml</code>; do it before enforcement, not after.</li>
+<li><strong>Preconditions</strong>: no tuppr run in flight (<code>kubectl get talosupgrade,kubernetesupgrade</code> both <code>Completed</code>); a fresh <code>velero backup</code> <code>Completed</code> (see <a href="#restore-from-a-backup">Restore From a Backup</a>); Prometheus targets all up.</li>
+<li><strong>Snapshot the healthy state</strong> so Phase 1+ has something to diff against:</li>
+</ol>
+<pre><code class="language-bash">mkdir -p ~/netpol-rollout &amp;&amp; cd ~/netpol-rollout
+kubectl get pods -A --no-headers | grep -v -E 'Running|Completed' | sort &gt; pods-before.txt
+kubectl -n argocd get applications --no-headers | sort &gt; argo-before.txt
+kubectl get certificate -A --no-headers | sort &gt; certs-before.txt
+kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/targets?state=active' \
+  | jq -r '.data.activeTargets[] | [.scrapePool, .health, .scrapeUrl] | @tsv' | sort &gt; targets-before.tsv
+awk -F'\t' '$2!="up"' targets-before.tsv   # should print nothing
+</code></pre>
+<ol start="7">
+<li><strong>Define the probe helper.</strong> It starts a throwaway pod <em>inside a given namespace</em> (so it inherits that namespace’s policies), optionally pinned to a node, waits three seconds, then runs your command. It is the quickest honest answer to “is this flow allowed?”:</li>
+</ol>
+<pre><code class="language-bash">np_probe() { local ns=$1 node=$2 cmd=$3 name spec; name=np-probe-$RANDOM
+  spec=$(jq -cn --arg n "$name" --arg c "sleep 3; $cmd" --arg node "$node" '{spec:({securityContext:{runAsNonRoot:true,runAsUser:65534,seccompProfile:{type:"RuntimeDefault"}},containers:[{name:$n,image:"busybox:1.37",command:["sh","-c",$c],securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]} + (if $node!="-" then {nodeName:$node} else {} end))}')
+  kubectl -n "$ns" run "$name" --rm -i --restart=Never --image=busybox:1.37 --overrides="$spec"; }
+</code></pre>
+<p>Before the engine exists, this proves the problem:</p>
+<pre><code class="language-bash">np_probe homepage - 'wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?'
+</code></pre>
+<p><code>exit=0</code> today. After enforcement the same line must print <code>exit=1</code>.</p>
+<h2 id="phase-1-one-worker-canary"><a class="header" href="#phase-1-one-worker-canary">Phase 1: one worker (canary)</a></h2>
+<p><code>apps/kube-system/overlays/canary</code> runs the agent only on the nodes listed in its <code>values</code>, currently <code>k8s-node-02</code>. The ApplicationSet does not see it (it only discovers <code>overlays/prod</code>), so this is a manual <code>kubectl apply</code>; the manifests were accepted by a server-side dry run, nothing else was run against the cluster.</p>
+<pre><code class="language-bash">kubectl apply -k apps/kube-system/overlays/canary
+kubectl -n kube-system rollout status ds/kube-network-policies
+kubectl -n kube-system get pods -l app=kube-network-policies -o wide
+kubectl -n kube-system logs -l app=kube-network-policies --tail=40
+</code></pre>
+<p>Healthy: one pod <code>Running</code> on <code>k8s-node-02</code>, and no <code>failed to connect to NRI</code> line (the agent learns pod IPs from containerd through <code>/var/run/nri/nri.sock</code>). <strong>If NRI fails or the netns mount is rejected, stop</strong>: delete the DaemonSet, and either fix the host path or add <code>--disable-nri</code> to the args and accept the one-second unenforced window of a new pod (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/452">kube-network-policies#452</a>) before going on. This is the one thing in this design that was not checkable from outside the nodes.</p>
+<p><strong>Prove enforcement on that node, with a positive control:</strong></p>
+<pre><code class="language-bash">np_probe homepage k8s-node-02 '
+  echo "DNS (allowed):";            nslookup vaultwarden.vaultwarden.svc.cluster.local | tail -2
+  echo "ingress-nginx (allowed):";  wget -T 3 -S -O- http://ingress-nginx-controller.ingress-nginx.svc.cluster.local/ 2&gt;&amp;1 | grep -m1 HTTP/
+  echo "vaultwarden (BLOCKED):";    wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?'
+</code></pre>
+<p>Expected: DNS resolves, nginx answers (<code>HTTP/1.1 404</code>), the last line times out with <code>exit=1</code>. The agent logs the drop:</p>
+<pre><code class="language-bash">kubectl -n kube-system logs -l app=kube-network-policies --since=5m | grep 'verdict="deny"'
+</code></pre>
+<p><strong>Soak for at least an hour.</strong> The agent runs <code>--strict-mode</code> and re-judges established connections at most once an hour, so a wrong policy can surface up to an hour late. Meanwhile use the apps that run on that node (<code>kubectl get pods -A -o wide --field-selector spec.nodeName=k8s-node-02</code>), and watch denials grouped by flow:</p>
+<pre><code class="language-bash">deny_summary() {
+  kubectl -n kube-system logs -l app=kube-network-policies --since="${1:-10m}" --tail=-1 --prefix \
+  | grep 'verdict="deny"' \
+  | sed -E 's/^\[pod\/([^]\/]+)\/[^]]*\].*src="([^"]+)" dst="([^"]+)" srcPod="([^"]+)" dstPod="([^"]+)" direction="([^"]+)".*/\6 \4 -&gt; \5  (\2 -&gt; \3) on \1/' \
+  | sort | uniq -c | sort -rn | head -40
+}
+deny_summary 60m
+</code></pre>
+<p>Every line has to be explained before moving on. <code>egress</code> means the <em>source</em> pod’s egress policies refused it, <code>ingress</code> the <em>destination</em> pod’s; <code>external</code> is an IP that is not a pod (a node, the API server, the internet). Note the destination is post-DNAT: a Service port is never what you see, the pod’s container port is. Either the flow is wrong and should stay blocked, or the policy needs a rule: fix it in the repo, let it sync, re-check. Only a clean log moves on.</p>
+<h2 id="phase-2-the-rest-of-the-nodes"><a class="header" href="#phase-2-the-rest-of-the-nodes">Phase 2: the rest of the nodes</a></h2>
+<p>Add nodes to the overlay’s <code>values</code> list in this order, re-apply, and run the <a href="#namespace-checks">namespace checks</a> after each step; wait 15 minutes between nodes and read <code>deny_summary 15m</code>:</p>
+<ol>
+<li>workers <code>k8s-node-01</code>, then <code>k8s-node-00</code>;</li>
+<li>control planes <code>k8s-ctrl-02</code>, <code>k8s-ctrl-01</code>, <code>k8s-ctrl-00</code> (they run workloads too; the static control-plane pods are <code>hostNetwork</code> and unaffected).</li>
+</ol>
+<pre><code class="language-bash">$EDITOR apps/kube-system/overlays/canary/kustomization.yaml   # add the node under values:
+kubectl apply -k apps/kube-system/overlays/canary
+</code></pre>
+<p>Do not edit the overlay in git: it is a scratch file for this phase, and the go-live PR does not need it.</p>
+<h2 id="phase-3-hand-it-to-argocd-the-go-button"><a class="header" href="#phase-3-hand-it-to-argocd-the-go-button">Phase 3: hand it to ArgoCD (the go button)</a></h2>
+<p>Once every node is enforcing and a full soak is clean, make the state declarative. In a PR, add <code>apps/kube-system/overlays/prod/kustomization.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+</code></pre>
+<p>In the same PR flip the status notes (<code>CLAUDE.md</code> NetworkPolicies bullet and the banner in <code>docs/src/explanation/network-policies.md</code>) from “not enforced” to “enforced by kube-network-policies”. On merge the ApplicationSet creates the <code>kube-system</code> Application, which adopts the existing DaemonSet (same name) and removes the node affinity, rolling the agent over every node. There is no gap in enforcement because the old pods keep their nftables rules while they restart (fail-open applies only while no agent runs on a node).</p>
+<p>Afterwards: <code>kubectl -n argocd get application kube-system</code> is <code>Synced</code>/<code>Healthy</code>, and re-run the probe from Phase 1 on a node that was not part of the canary.</p>
+<h2 id="namespace-checks"><a class="header" href="#namespace-checks">Namespace checks</a></h2>
+<p>Run after every phase step. “Before” files are from Phase 0.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Check</th><th>Healthy</th></tr>
+</thead>
+<tbody>
+<tr><td>everything</td><td><code>kubectl get pods -A --no-headers | grep -v -E 'Running|Completed' | sort | diff pods-before.txt -</code></td><td>no new entries</td></tr>
+<tr><td>everything</td><td><code>kubectl -n argocd annotate application --all argocd.argoproj.io/refresh=hard --overwrite</code>, then <code>kubectl -n argocd get applications --no-headers | sort | diff argo-before.txt -</code></td><td>no diff after a minute (proves argocd to API server and repo-server to GitHub)</td></tr>
+<tr><td>ingress-nginx</td><td><code>curl -sI https://argocd.&lt;domain&gt;/</code> and every other hostname in <a href="#deployed-apps">Deployed Apps</a>; <code>kubectl -n homepage annotate ingress homepage netpol-check=1 --overwrite --dry-run=server</code></td><td>200/302 responses; the dry run is <code>(server dry run)</code>, not a webhook timeout</td></tr>
+<tr><td>cert-manager</td><td>create the DNS-01 certificate below and wait for it</td><td><code>Ready</code> within a few minutes</td></tr>
+<tr><td>external-secrets</td><td><code>kubectl get externalsecret -A --no-headers | grep -v SecretSynced</code>; <code>kubectl -n immich get externalsecret -o name | head -1 | xargs kubectl -n immich annotate --overwrite --dry-run=server netpol-check=1</code></td><td>nothing listed; dry run succeeds</td></tr>
+<tr><td>metallb-system</td><td><code>curl -skI https://192.168.160.9/ | head -1</code>; <code>kubectl -n metallb-system annotate ipaddresspool --all netpol-check=1 --overwrite --dry-run=server</code></td><td>HTTP answer; dry run succeeds</td></tr>
+<tr><td>monitoring</td><td>the targets query from Phase 0 diffed against <code>targets-before.tsv</code>; Grafana login through Keycloak; Alertmanager shows no <code>TargetDown</code></td><td>no diff, login works</td></tr>
+<tr><td>velero / garage</td><td><code>velero backup create netpol-smoke --include-namespaces vaultwarden --wait</code> (a Ceph volume: node-agent to Garage), then <code>velero backup describe netpol-smoke</code> and <code>velero backup delete netpol-smoke --confirm</code></td><td><code>Completed</code>, volume <code>Backup: Completed</code></td></tr>
+<tr><td>ceph-csi-rbd</td><td>PVC below</td><td><code>Bound</code></td></tr>
+<tr><td>cloudflared</td><td><code>kubectl -n cloudflared logs deploy/cloudflared --tail=20</code>; open <code>https://photos.thepugh.family</code> from outside the LAN</td><td><code>Registered tunnel connection</code>, page loads</td></tr>
+<tr><td>keycloak, argocd, grafana, paperless, immich, any OIDC app</td><td>complete one real login</td><td>lands in the app</td></tr>
+<tr><td>arr / media-requests</td><td>in Seerr search for a title; check Sonarr is listed under its settings and “Test” passes</td><td>results appear, test passes</td></tr>
+<tr><td>matrix-livekit</td><td>start an Element Call from two clients</td><td>joins (this is the least certain rule, see risks)</td></tr>
+<tr><td>tuppr</td><td><code>kubectl annotate talosupgrade cluster netpol-check=1 --overwrite --dry-run=server</code>; <code>kubectl -n tuppr logs deploy/tuppr --tail=20</code></td><td>succeeds, no API errors</td></tr>
+</tbody>
+</table>
+</div>
+<p>cert-manager DNS-01 check (staging issuer; creates and removes a TXT record through the existing Cloudflare token):</p>
+<pre><code class="language-bash">kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: netpol-dns01-check, namespace: cert-manager}
+spec:
+  secretName: netpol-dns01-check
+  dnsNames: [netpol-check.thepugh.family]
+  issuerRef: {name: letsencrypt-staging, kind: ClusterIssuer}
+EOF
+kubectl -n cert-manager wait --for=condition=Ready certificate/netpol-dns01-check --timeout=10m
+kubectl -n cert-manager delete certificate netpol-dns01-check; kubectl -n cert-manager delete secret netpol-dns01-check
+</code></pre>
+<p>ceph-csi provisioner check (the provisioner creates an RBD image, which needs the OSDs):</p>
+<pre><code class="language-bash">kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: netpol-rbd-check, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-rbd-prod
+  resources: {requests: {storage: 1Gi}}
+EOF
+kubectl -n default wait --for=jsonpath='{.status.phase}'=Bound pvc/netpol-rbd-check --timeout=3m
+kubectl -n default delete pvc netpol-rbd-check
+</code></pre>
+<p>Certificates start renewing around 2026-12-31 (several <code>renewalTime</code>s fall on that day), so the DNS-01 rule is not hypothetical.</p>
+<h2 id="spotting-a-wrongly-blocked-flow-fast"><a class="header" href="#spotting-a-wrongly-blocked-flow-fast">Spotting a wrongly blocked flow fast</a></h2>
+<p>A blocked flow is a <strong>silent drop</strong>: connections hang until a client timeout, they do not fail with “refused”. Symptoms are timeouts, <code>TargetDown</code>, <code>Degraded</code> ArgoCD applications and 504s from ingress-nginx.</p>
+<ol>
+<li><code>deny_summary 5m</code> (defined in Phase 1) names the pods and the post-DNAT port. Run it first.</li>
+<li>Map the line to a policy: <code>egress</code> lines need a rule in the source namespace’s policies, <code>ingress</code> lines a rule in the destination’s. <code>dstPod=external</code> with a <code>192.168.160.x</code> address is a node or the API server (<code>:6443</code>); a <code>10.x</code> address with <code>external</code> is a node-side interface.</li>
+<li>Confirm from the client’s side with <code>np_probe &lt;namespace&gt; - '&lt;command&gt;'</code>.</li>
+<li>Cross-check with Prometheus (<code>up == 0</code>) and <code>kubectl get events -A --field-selector type=Warning</code>.</li>
+</ol>
+<h2 id="rollback"><a class="header" href="#rollback">Rollback</a></h2>
+<p>Pick the smallest hammer that works. Each one works immediately because the agent fails open.</p>
+<ul>
+<li><strong>One namespace</strong> (a rule is missing and the fix is not ready): add a temporary allow-all policy; NetworkPolicies are additive, so it lifts every restriction in that namespace and nothing else. ArgoCD does not prune an object it does not track; Tofu does not know about it.
+<pre><code class="language-bash">kubectl apply -n &lt;namespace&gt; -f - &lt;&lt;'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tmp-allow-all}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}
+EOF
+</code></pre>
+Delete it once the real rule has synced.</li>
+<li><strong>One node, during Phases 1-2</strong>: remove it from the overlay’s <code>values</code> and re-apply; its pods are unenforced again as soon as the agent pod exits. After Phase 3 use the namespace or whole-cluster option.</li>
+<li><strong>The whole cluster</strong>:
+<pre><code class="language-bash">kubectl -n argocd scale statefulset argocd-application-controller --replicas=0   # stops selfHeal re-creating it
+kubectl -n kube-system delete daemonset kube-network-policies
+</code></pre>
+Traffic flows again as soon as the pods exit: the nftables queue rule is left behind with the <code>bypass</code> flag, so with no listener it accepts. Revert the go-live PR, then <code>kubectl -n argocd scale statefulset argocd-application-controller --replicas=1</code>. The stale <code>kube-network-policies</code> nftables table is harmless and disappears on the next node reboot or when an agent starts again. (The ApplicationSet keeps resources of a deleted Application: <code>preserveResourcesOnDeletion</code>, so reverting the PR alone does not remove the DaemonSet.)</li>
+<li><strong>Policy fixes that turned out wrong</strong>: <code>git revert</code> through a PR; the Tofu-owned ones are <code>terragrunt apply</code> again.</li>
+</ul>
+<h2 id="risks-to-keep-in-mind"><a class="header" href="#risks-to-keep-in-mind">Risks to keep in mind</a></h2>
+<ul>
+<li>The NRI socket and <code>/var/run/netns</code> host paths are only confirmed by Phase 1; a failure there degrades to a one-second unenforced window per new pod, not to an outage.</li>
+<li>lk-jwt-service’s egress rule (Element Call token validation against the homeserver by public hostname) is inferred from the service’s design, not from a captured request. If calls fail to join after enforcement, <code>deny_summary</code> will show it immediately.</li>
+<li>Ceph OSD egress assumes the monitors’ /24 and Ceph’s default port range 6800-7568.</li>
+<li>v1.2.0 was released on 2026-12-23. The guide’s soak is the compensation; if you want more margin, run the canary node for a few days.</li>
+<li>Hostnames resolving to the ingress LoadBalancer IP are DNAT’ed to an ingress-nginx pod before the engine sees them, so every app that talks to Keycloak by its public name relies on its own <code>allow-ingress-nginx-egress</code>. Adding such an app without that rule is a silent break.</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="resize-cluster-nodes"><a class="header" href="#resize-cluster-nodes">Resize Cluster Nodes</a></h1>
 <p>Node CPU model (<code>cpu_type</code>), cores, memory and root-disk size (<code>disk_gb</code>) come from <code>node_resources</code> in <code>tofu/live/&lt;env&gt;/env.hcl</code>. A new <code>cpu_type</code> takes effect on the same provider reboot (Proxmox applies pending hardware config when it restarts the VM); the guest’s <code>/proc/cpuinfo</code> shows it afterwards. Growing a disk resizes the Ceph image online and Talos grows <code>/var</code> into it (live on newer releases, otherwise at the next reboot); disks can never shrink. The root disk holds every pulled image, so draining a busy node onto one with too little free space fails with <code>DiskPressure</code> and <code>ImagePullBackOff</code>; prod’s 20 GB disks did exactly that on 2026-12-18, hence 40 GB. Changing CPU or memory makes the Proxmox provider reboot each affected VM, and a plain <code>terragrunt apply</code> of <code>talos-cluster</code> reboots <strong>all of them at once</strong> — for control planes that takes down all three etcd members together and loses quorum. Apply one VM at a time instead, from <code>tofu/live/&lt;env&gt;/talos-cluster/</code>.</p>
 <hr>
@@ -684,7 +1032,7 @@ done
 <li><strong><code>talos_version</code> in <code>env.hcl</code> is not the OS version.</strong> It says <code>v1.12.0</code>, but the nodes were installed from <code>ghcr.io/siderolabs/installer:v1.10.0</code> (the provider defaults the install image to the version it embeds, and the template never sets <code>install.image</code>). <code>talos_version</code> only selects the machine-config contract and the ISO URLs. It never upgrades a node, and <strong>it must never be lowered</strong>: lowering it replaces <code>talos_machine_secrets</code> and regenerates the cluster CA and etcd secrets. Leave it alone during the hops; bump it together with the <code>siderolabs/talos</code> provider upgrade afterwards.</li>
 <li><strong>Record the Kubernetes version after every <code>upgrade-k8s</code>.</strong> <code>talosctl upgrade-k8s</code> patches the live machine configs; Tofu renders whatever <code>cluster.kubernetes_version</code> says (currently <code>1.33.0</code>). If the two disagree, the next <code>talos-cluster</code> apply pushes the old component images back. Do not apply <code>talos-cluster</code> between hops except to record a new version.</li>
 <li><strong>Every node drain is a short outage.</strong> 75 Deployments/StatefulSets run a single replica, 24 Ceph RBD volumes must detach and re-attach, and no PodDisruptionBudget exists. Expect 1 to 5 minutes of downtime per app on the node being drained; control planes also run workloads (<code>allowSchedulingOnControlPlanes</code>), so plan the window accordingly and do not start with other changes in flight.</li>
-<li><strong>NetworkPolicies are probably not enforced</strong> (plain Flannel, no policy engine). Talos 1.13 adds an opt-in <code>cluster.network.cni.flannel.kubeNetworkPoliciesEnabled</code>; do not turn it on during the hops. It would suddenly enforce all 185 policies in the cluster and needs its own plan.</li>
+<li><strong>NetworkPolicies are not enforced</strong> (plain Flannel, no policy engine). Do not turn on Talos’ opt-in <code>kubeNetworkPoliciesEnabled</code>, and do not start the <a href="#enable-networkpolicy-enforcement">enforcement rollout</a>, while a node upgrade is in flight: it would suddenly enforce every policy in the cluster and has its own plan.</li>
 <li><strong>Backups first.</strong> Do not start until backups are proven: a fresh <code>velero backup</code> <code>Completed</code> and a scratch-namespace restore (see <a href="#restore-from-a-backup">Restore From a Backup</a>). <code>kubectl get backupstoragelocation -n velero</code> must show <code>Available</code>; the default location is Garage (a single-replica StatefulSet that will itself be rescheduled by drains).</li>
 <li><strong>Talos API access from Kubernetes (for tuppr, #156).</strong> The control-plane machine config carries <code>machine.features.kubernetesTalosAPIAccess</code> with role <code>os:admin</code> and namespace <code>tuppr</code> (<code>control-plane.yaml.tftpl</code>). Talos rejects the feature on workers (<code>can only be enabled on control plane machines</code>); the certificate a control plane mints is signed by the Talos CA every node trusts, so workers need nothing (checked on all three workers with the credential tuppr mounts). Applying it changes no running service: <code>talosctl apply-config --dry-run</code> reports “Applied configuration without a reboot” on all three control planes (re-check that after a Talos minor). Anything that can create a <code>talos.dev</code> <code>ServiceAccount</code> in the <code>tuppr</code> namespace can manage every node, so nothing else may run there.</li>
 <li>Run <code>terragrunt</code> only from your own shell; every <code>talosctl</code>/<code>kubectl</code> command below is the operator’s.</li>
@@ -806,7 +1154,7 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
 <li><strong>Recording the version in Tofu is a no-op on the nodes.</strong> With <code>cluster.kubernetes_version</code> set to the live version, <code>talos-cluster</code> plans six in-place <code>talos_machine_configuration_apply</code> updates and nothing for the VMs. Saving the plan (<code>-out</code>) and diffing each rendered <code>machine_configuration</code> against <code>talosctl get machineconfig</code> showed zero differences on all six nodes, so the apply only updated Tofu’s state and the next plan reported no changes. Do that comparison before the first apply; delete the plan file afterwards because it holds the machine secrets.</li>
 <li><strong>The machine configs still say <code>install.image: ghcr.io/siderolabs/installer:v1.10.0</code>.</strong> <code>talosctl upgrade --image</code> does not change that field. The image still exists, but it matters for a reset or reinstall; reconcile it in the post-hop Tofu change below.</li>
 </ul>
-<h2 id="rollback"><a class="header" href="#rollback">Rollback</a></h2>
+<h2 id="rollback-1"><a class="header" href="#rollback-1">Rollback</a></h2>
 <ul>
 <li>A failed boot reverts to the previous A/B image by itself. Manually: <code>talosctl -n &lt;ip&gt; rollback</code> (reboots into the previous image).</li>
 <li>After hop B, etcd’s storage is 3.6. Rolling the OS back to 1.10 once all control planes are upgraded needs the etcd downgrade procedure (see the Talos “etcd maintenance” page for your version before you need it); roll a single node back before the cluster version moves. Hop E moves etcd to 3.7.1; read its downgrade notes before starting E.</li>
@@ -882,6 +1230,16 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
     reference/            # dry factual lookups (this page included)
     explanation/          # architecture and design-decision writeups
   book/               # gitignored build output — `mdbook build docs` to generate locally
+</code></pre>
+<h2 id="github"><a class="header" href="#github"><code>.github/</code></a></h2>
+<pre><code>.github/
+  workflows/
+    docs.yml            # builds the book; deploys it and per-PR previews to gh-pages
+    validate.yml        # pre-merge checks (see "Pre-merge validation" in the GitOps page)
+  scripts/
+    validate-tofu.sh    # tofu fmt -check + init/validate for every tofu/modules/* unit
+    render-apps.sh      # kustomize-builds every apps/*/overlays/prod, flags leftover __TOKEN__s
+    validate-apps.sh    # render-apps.sh + kubeconform
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="nfs-export-settings"><a class="header" href="#nfs-export-settings">NFS Export Settings</a></h1>
@@ -980,6 +1338,163 @@ umount /mnt/test
 </table>
 </div>
 <p>To add another app, see the <a href="#onboard-a-new-app">Onboard a New App</a> guide.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="networkpolicy-audit-prod-cluster-2026-12-29"><a class="header" href="#networkpolicy-audit-prod-cluster-2026-12-29">NetworkPolicy audit, prod cluster (2026-12-29)</a></h1>
+<p>Scope: every namespace this repo manages (36) plus the four unmanaged ones. Method: manifests under <code>apps/</code> and <code>tofu/modules/</code>, live read-only <code>kubectl</code> (pods, Services, EndpointSlices, Ingresses, webhook configurations, RBAC bindings, NetworkPolicies, logs), and Prometheus’ active target list (<code>/api/v1/targets</code> through the API server proxy) for the real scrape flows. Nothing was applied.</p>
+<p>Cluster facts used: Talos 1.14.8, Kubernetes 1.36.8, Flannel v0.28.11 (vxlan, <code>--ip-masq</code>), kube-proxy, pod CIDR <code>10.244.0.0/16</code>, node subnet <code>192.168.160.0/27</code> (control planes <code>.3-.5</code>, workers <code>.6-.8</code>), API server endpoints <code>192.168.160.3-5:6443</code>.</p>
+<h2 id="how-the-engine-sees-traffic-decides-what-a-correct-policy-looks-like"><a class="header" href="#how-the-engine-sees-traffic-decides-what-a-correct-policy-looks-like">How the engine sees traffic (decides what a correct policy looks like)</a></h2>
+<p>Derived from kube-network-policies v1.2.0 source (<code>pkg/dataplane/controller.go</code>, <code>pkg/networkpolicy/networkpolicy.go</code>) and cross-checked against the cert-manager e2e fix in cert-manager/cert-manager#9753.</p>
+<ol>
+<li>Packets are queued in <code>postrouting</code> at priority <code>srcnat - 5</code>: after kube-proxy’s DNAT, before masquerade. Egress rules therefore see the <strong>backend pod IP and container port</strong>, never the Service ClusterIP/port. A rule written for <code>10.96.0.1:443</code> never matches the API server connection (it is <code>192.168.160.3-5:6443</code>), and a Service port 443 rule never matches a webhook that listens on 10250.</li>
+<li>Source IPs are pre-masquerade: the API server calling a webhook arrives from a control-plane node IP, so <code>ipBlock: &lt;node subnet&gt;</code> is correct for admission webhooks.</li>
+<li>Traffic opened by root-owned node processes (kubelet probes, <code>meta skuid 0</code>) is accepted; the API server runs as uid 65534 and is evaluated.</li>
+<li><code>hostNetwork</code> pods are not subject to policy (v1.2.0 skips them when building its pod set). Their endpoints are node IPs, so a pod scraping or calling them needs an <code>ipBlock</code> rule; a <code>podSelector</code>/<code>namespaceSelector</code> never matches.</li>
+<li>An <code>ipBlock</code> matches <strong>any</strong> destination IP including pod IPs (<code>evaluateIPBlocks</code> only tests CIDR containment). <code>0.0.0.0/0:443</code> is therefore also “every pod’s 443” unless the pod CIDR is excepted.</li>
+<li>Only the first packet of a connection is judged (conntrack label); <code>--strict-mode</code> (default) re-evaluates established connections at most every hour.</li>
+</ol>
+<h2 id="findings-that-break-something-the-moment-enforcement-turns-on"><a class="header" href="#findings-that-break-something-the-moment-enforcement-turns-on">Findings that break something the moment enforcement turns on</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>#</th><th>Namespace</th><th>Flow</th><th>Why it breaks</th><th>Fix in this PR</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>argocd, cert-manager, csi-driver-nfs (hostNetwork, unaffected), ceph-csi-rbd, external-secrets, metallb-system, monitoring, tuppr, velero</td><td>controller to API server</td><td>policies allow <code>10.96.0.1/32:443</code>; the engine sees <code>192.168.160.3-5:6443</code></td><td>added <code>network_cidr:6443</code> beside the ClusterIP rule (core-addons, observability, backup, apps/tuppr)</td></tr>
+<tr><td>2</td><td>ingress-nginx</td><td>controller watches Ingress/Service/EndpointSlice</td><td>no apiserver egress policy at all; egress only to the pod CIDR</td><td>added to <code>allow_apiserver_egress</code> set</td></tr>
+<tr><td>3</td><td>cert-manager, external-secrets, metallb-system</td><td>API server to admission/conversion webhook</td><td><code>allow-webhook-ingress</code> opens 443, webhooks listen on 10250 / 10250 / 9443</td><td>per-namespace container ports</td></tr>
+<tr><td>4</td><td>ingress-nginx</td><td>API server to Ingress admission webhook (<code>failurePolicy: Fail</code>)</td><td>no rule; container port 8443</td><td>new <code>allow-webhook-ingress</code> on 8443. Without it every Ingress create/update (ArgoCD syncs) is rejected</td></tr>
+<tr><td>5</td><td>monitoring</td><td>API server to prometheus-operator webhook (<code>Ignore</code>)</td><td>no rule; container port 10250</td><td>new <code>allow-webhook-ingress</code> for the operator pod</td></tr>
+<tr><td>6</td><td>monitoring</td><td>Prometheus scrapes apiserver (<code>:6443</code> x3), node-exporter (<code>:9100</code> x6, hostNetwork), CoreDNS (<code>:9153</code>)</td><td>only kubelet 10250, cert-manager, velero, tuppr allowed</td><td>apiserver rule (#1), new <code>allow-node-exporter-egress</code>, kube-system 9153 added</td></tr>
+<tr><td>7</td><td>cloudflared</td><td>tunnel to Cloudflare edge</td><td>policy allows 443 only; the pod runs <code>--protocol http2</code> and connects to <code>region*.v2.argotunnel.com:7844</code> (log shows <code>ip=198.41.200.x protocol=http2</code>). Public Immich/Keycloak/Matrix would go down</td><td>new <code>allow-edge-egress</code> 7844/TCP</td></tr>
+<tr><td>8</td><td>cert-manager</td><td>DNS-01 self check</td><td>cert-manager queries the zone’s authoritative nameservers directly (no <code>--dns01-recursive-nameservers-only</code>); only 443 and cluster DNS allowed. Renewals start 2026-12-31</td><td>new <code>allow-dns01-self-check-egress</code> 53 UDP/TCP for the controller</td></tr>
+<tr><td>9</td><td>ceph-csi-rbd</td><td>provisioner create/delete RBD images</td><td>only monitors (6789/3300) allowed; librbd also talks to OSDs/mgr on 6800-7568</td><td>new <code>allow-ceph-osd-egress</code> (public network defaults to the monitors’ /24, <code>var.ceph.public_network</code> overrides)</td></tr>
+<tr><td>10</td><td>arr-stack</td><td>Seerr to Sonarr/Radarr</td><td>egress exists in <code>media-requests</code>, but <code>arr-stack</code> has no matching ingress rule</td><td>new <code>allow-media-requests-namespace-ingress</code> 8989/7878</td></tr>
+<tr><td>11</td><td>media-requests</td><td>Seerr to TMDB</td><td>no internet egress; Seerr cannot search or request without TMDB</td><td><code>allow-seerr-internet-egress</code> 443, pod-scoped</td></tr>
+<tr><td>12</td><td>matrix-livekit</td><td>lk-jwt-service validates the client’s OpenID token against the homeserver by public hostname</td><td>no egress except DNS</td><td><code>allow-lk-jwt-ingress-nginx-egress</code> 443 (INFERENCE: from <code>LIVEKIT_FULL_ACCESS_HOMESERVERS</code> and lk-jwt-service’s design; no request seen in logs yet)</td></tr>
+<tr><td>13</td><td>argocd, monitoring</td><td>OIDC to Keycloak’s public hostname</td><td>worked only because <code>0.0.0.0/0:443</code> also matches the ingress-nginx pod IP</td><td>explicit <code>allow-ingress-nginx-egress</code> rules so the internet rule can except the pod CIDR</td></tr>
+<tr><td>14</td><td>tuppr</td><td>controller to API server</td><td><code>allow-apiserver-egress</code> only had the ClusterIP; the 6443 rule existed for upgrade Jobs only</td><td>merged into <code>allow-apiserver-egress</code>; jobs-only policy and its overlay replacement removed</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="hardening-included-not-breakages"><a class="header" href="#hardening-included-not-breakages">Hardening included (not breakages)</a></h2>
+<p>All <code>0.0.0.0/0</code> internet-egress rules (core-addons, monitoring, tuppr registry, arr-stack, arr-downloader gluetun, youtube-archiver, wikipedia, livekit STUN, media-requests) now <code>except</code> the pod CIDR (point 5). Before, e.g. ArgoCD or the torrent pod could reach every pod listening on 443 (or on any port for gluetun).</p>
+<h2 id="behaviour-that-stops-working-by-design-documented-intent-left-alone"><a class="header" href="#behaviour-that-stops-working-by-design-documented-intent-left-alone">Behaviour that stops working by design (documented intent, left alone)</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Namespace</th><th>Feature</th><th>Note</th></tr>
+</thead>
+<tbody>
+<tr><td>changedetection</td><td>fetching any watched URL</td><td>docs/self-hosted-apps.md says no internet is deliberate; the app’s whole job is fetching URLs, so confirm with the owner before enforcement</td></tr>
+<tr><td>mealie</td><td>recipe import from URL</td><td>same documented intent</td></tr>
+<tr><td>jellyfin</td><td>online metadata/plugin catalogue</td><td>library metadata is local; plugin updates fail</td></tr>
+<tr><td>immich</td><td>version check, first-time ML model downloads (models cached on <code>immich-ml-cache</code>)</td><td>new models cannot download</td></tr>
+<tr><td>vaultwarden</td><td>website icons, HIBP, push relay</td><td></td></tr>
+<tr><td>matrix</td><td>push to the Matrix.org/Element push gateway</td><td>federation is off by design</td></tr>
+<tr><td>actual</td><td>bank sync (SimpleFIN/GoCardless)</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="per-namespace-table"><a class="header" href="#per-namespace-table">Per-namespace table</a></h2>
+<p>Legend: <code>ok</code> = existing policy covers it; <code>FIX n</code> = finding n above; <code>inert</code> = hostNetwork pod, not subject to policy.</p>
+<h3 id="platform-tofu"><a class="header" href="#platform-tofu">Platform (Tofu)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Namespace</th><th>Required flow</th><th>Covered by</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>argocd</td><td>DNS</td><td>allow-dns-egress</td><td>ok</td></tr>
+<tr><td></td><td>components talk to each other (server/repo/appset/controller/redis/dex)</td><td>allow-same-namespace</td><td>ok</td></tr>
+<tr><td></td><td>controllers to API server</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>repo-server to GitHub/registries 443</td><td>allow-internet-egress</td><td>ok (pod CIDR excepted)</td></tr>
+<tr><td></td><td>server to Keycloak (OIDC, via ingress LB)</td><td>internet rule only</td><td>FIX 13</td></tr>
+<tr><td></td><td>ingress-nginx to argocd-server</td><td>allow-ingress-nginx</td><td>ok</td></tr>
+<tr><td>cert-manager</td><td>DNS</td><td>allow-dns-egress</td><td>ok</td></tr>
+<tr><td></td><td>controller/cainjector/webhook to API server</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>webhook from API server</td><td>allow-webhook-ingress</td><td>FIX 3</td></tr>
+<tr><td></td><td>ACME + Cloudflare API 443</td><td>allow-internet-egress</td><td>ok</td></tr>
+<tr><td></td><td>DNS-01 self check to authoritative NS</td><td>none</td><td>FIX 8</td></tr>
+<tr><td></td><td>Prometheus scrape 9402</td><td>allow-monitoring-ingress</td><td>ok</td></tr>
+<tr><td>external-secrets</td><td>API server (reads keycloak-secrets, CRDs, TokenRequest)</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>webhook from API server</td><td>allow-webhook-ingress</td><td>FIX 3</td></tr>
+<tr><td>metallb-system</td><td>controller to API server</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>webhook from API server</td><td>allow-webhook-ingress</td><td>FIX 3</td></tr>
+<tr><td></td><td>speaker memberlist/ARP</td><td>hostNetwork</td><td>inert</td></tr>
+<tr><td>ingress-nginx</td><td>external 80/443</td><td>allow-external-ingress</td><td>ok</td></tr>
+<tr><td></td><td>to backends (pod CIDR)</td><td>allow-backend-egress</td><td>ok (broad by design, see readiness checklist)</td></tr>
+<tr><td></td><td>API server watches</td><td>none</td><td>FIX 2</td></tr>
+<tr><td></td><td>admission webhook from API server</td><td>none</td><td>FIX 4</td></tr>
+<tr><td></td><td>DNS</td><td>allow-dns-egress</td><td>ok</td></tr>
+<tr><td>cloudflared</td><td>to ingress-nginx 443</td><td>allow-ingress-nginx-egress</td><td>ok</td></tr>
+<tr><td></td><td>to Cloudflare edge</td><td>allow-internet-egress (443)</td><td>FIX 7</td></tr>
+<tr><td>csi-driver-nfs</td><td>controller/node to API server and NFS server</td><td>hostNetwork</td><td>inert (policies harmless)</td></tr>
+<tr><td>ceph-csi-rbd</td><td>provisioner to API server</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>provisioner to monitors</td><td>allow-ceph-monitor-egress</td><td>ok</td></tr>
+<tr><td></td><td>provisioner to OSDs/mgr</td><td>none</td><td>FIX 9</td></tr>
+<tr><td></td><td>node plugin</td><td>hostNetwork</td><td>inert</td></tr>
+<tr><td>keycloak</td><td>ingress-nginx to keycloakx</td><td>allow-ingress-nginx</td><td>ok</td></tr>
+<tr><td></td><td>Postgres and any clustering traffic</td><td>allow-same-namespace</td><td>ok</td></tr>
+<tr><td></td><td>API server</td><td>not used (no SA bindings)</td><td>ok</td></tr>
+<tr><td>sso-demo</td><td>oauth2-proxy to Keycloak via ingress, ingress to pods</td><td>allow-ingress-nginx-egress/-ingress</td><td>ok</td></tr>
+<tr><td>keycloak-secrets, cluster-addons</td><td>no pods</td><td></td><td>ok</td></tr>
+<tr><td>monitoring</td><td>DNS</td><td>allow-dns-egress</td><td>ok</td></tr>
+<tr><td></td><td>in-namespace (Prometheus/Alertmanager/Grafana/Loki/Alloy/KSM/operator)</td><td>allow-same-namespace</td><td>ok</td></tr>
+<tr><td></td><td>API server (operator, KSM, Alloy log tail, Grafana sidecars, Prometheus SD, apiserver scrape)</td><td>allow-apiserver-egress</td><td>FIX 1/6</td></tr>
+<tr><td></td><td>kubelet 10250 x6</td><td>allow-kubelet-egress</td><td>ok</td></tr>
+<tr><td></td><td>node-exporter 9100 x6</td><td>none</td><td>FIX 6</td></tr>
+<tr><td></td><td>CoreDNS 9153</td><td>none</td><td>FIX 6</td></tr>
+<tr><td></td><td>cert-manager 9402, velero 8085, tuppr 8081</td><td>allow-scrape-targets-egress</td><td>ok</td></tr>
+<tr><td></td><td>operator webhook from API server</td><td>none</td><td>FIX 5</td></tr>
+<tr><td></td><td>Alertmanager to Discord, Grafana to grafana.com 443</td><td>allow-internet-egress</td><td>ok</td></tr>
+<tr><td></td><td>Grafana to Keycloak</td><td>internet rule only</td><td>FIX 13</td></tr>
+<tr><td></td><td>ingress-nginx to Grafana</td><td>allow-ingress-nginx</td><td>ok</td></tr>
+<tr><td>velero</td><td>API server</td><td>allow-apiserver-egress</td><td>FIX 1</td></tr>
+<tr><td></td><td>Garage 3900</td><td>allow-garage-egress</td><td>ok</td></tr>
+<tr><td></td><td>Prometheus 8085 (velero + 6 node-agents)</td><td>allow-monitoring-ingress</td><td>ok</td></tr>
+<tr><td>garage</td><td>Velero to S3 3900</td><td>allow-velero-ingress</td><td>ok</td></tr>
+<tr><td>minio</td><td>Velero to 9000</td><td>allow-velero-ingress</td><td>ok (unreferenced)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="apps-gitops"><a class="header" href="#apps-gitops">Apps (GitOps)</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Namespace</th><th>Required flow</th><th>Covered by</th><th>Gap</th></tr>
+</thead>
+<tbody>
+<tr><td>actual, changedetection, homepage, immich, inventory, jellyfin, lubelogger, mealie, paperless, vaultwarden, vikunja, youtube-archiver, sso-demo</td><td>DNS, ingress from ingress-nginx, OIDC/oauth2-proxy to Keycloak through ingress-nginx, in-namespace DB/cache</td><td>base trio + allow-ingress-nginx-ingress/-egress</td><td>ok</td></tr>
+<tr><td>homepage</td><td>siteMonitor to every public hostname</td><td>allow-ingress-nginx-egress</td><td>ok</td></tr>
+<tr><td>jellyfin</td><td>ingress from arr-stack (8096) and media-requests (8096)</td><td>allow-*-namespace-ingress</td><td>ok</td></tr>
+<tr><td>youtube-archiver</td><td>Pinchflat to YouTube 443</td><td>allow-internet-egress</td><td>ok (pod CIDR excepted)</td></tr>
+<tr><td>wikipedia</td><td>updater to download.kiwix.org 443</td><td>allow-updater-internet-egress</td><td>ok (pod CIDR excepted)</td></tr>
+<tr><td>matrix</td><td>Synapse to MAS (introspection) and back</td><td>allow-matrix-mas-namespace-egress/-ingress both sides</td><td>ok</td></tr>
+<tr><td>matrix-mas</td><td>MAS to Synapse admin API, MAS to Keycloak</td><td>both sides present</td><td>ok</td></tr>
+<tr><td>matrix-livekit</td><td>UDP 7882 from anywhere, STUN egress</td><td>allow-livekit-*</td><td>ok</td></tr>
+<tr><td></td><td>lk-jwt-service to homeserver (via ingress)</td><td>none</td><td>FIX 12</td></tr>
+<tr><td>media-requests</td><td>to Jellyfin 8096</td><td>both sides present</td><td>ok</td></tr>
+<tr><td></td><td>to Sonarr/Radarr</td><td>egress only</td><td>FIX 10</td></tr>
+<tr><td></td><td>to TMDB</td><td>none</td><td>FIX 11</td></tr>
+<tr><td>arr-stack</td><td>Sonarr/Radarr to qBittorrent 8080, proxy 8888</td><td>both sides present (arr-downloader ingress ok)</td><td>ok</td></tr>
+<tr><td></td><td>Sonarr/Radarr to Jellyfin 8096</td><td>both sides present</td><td>ok</td></tr>
+<tr><td></td><td>indexer/metadata/subtitle 443</td><td>allow-internet-egress</td><td>ok (pod CIDR excepted)</td></tr>
+<tr><td>arr-downloader</td><td>gluetun/qBittorrent to VPN + peers</td><td>allow-vpn-establishment-egress</td><td>ok (pod CIDR excepted)</td></tr>
+<tr><td>tuppr</td><td>API server</td><td>allow-apiserver-egress</td><td>FIX 14</td></tr>
+<tr><td></td><td>apid 50000 on nodes, Alertmanager 9093, registry 443</td><td>existing</td><td>ok</td></tr>
+<tr><td></td><td>webhook 9443 from API server, metrics 8081 from monitoring</td><td>existing</td><td>ok (already container ports)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="unmanaged-namespaces"><a class="header" href="#unmanaged-namespaces">Unmanaged namespaces</a></h3>
+<p><code>kube-system</code>, <code>kube-node-lease</code>, <code>kube-public</code>, <code>default</code> have no NetworkPolicies, so nothing in them is restricted in either direction (CoreDNS stays reachable). kube-network-policies only queues packets of pods selected by some policy.</p>
+<h2 id="not-verified--open"><a class="header" href="#not-verified--open">Not verified / open</a></h2>
+<ul>
+<li>Ceph public network CIDR is inferred from the monitor addresses (192.168.150.0/24) and the OSD port range from Ceph defaults; confirm with <code>ceph config get mon public_network</code>.</li>
+<li>lk-jwt-service egress (FIX 12) is inferred; no request to the homeserver appears in its logs yet.</li>
+<li>The pre-masquerade source IP for API-server-to-webhook traffic (node IP) follows from the hook priority in the source, not from a packet capture.</li>
+<li>Whether the Talos host exposes <code>/var/run/nri/nri.sock</code> and <code>/var/run/netns</code> to a hostPath mount is only confirmed by the canary step in the rollout guide.</li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="terragrunt-units-and-multi-environment-layout"><a class="header" href="#terragrunt-units-and-multi-environment-layout">Terragrunt Units and Multi-Environment Layout</a></h1>
 <p><code>tofu/</code> used to be one flat root module — one state file, one environment (“dev”), no way to stand up a second cluster without clobbering the first. It’s now seven independently-applied <a href="https://terragrunt.gruntwork.io/">Terragrunt</a> units, each its own Tofu root module, wired together by <code>dependency</code> blocks that read a prior unit’s <em>already-applied</em> outputs. See <a href="#repository-layout">Repository Layout</a> for the exact directory tree.</p>
@@ -1105,7 +1620,62 @@ kubectl get pods -n ceph-csi-rbd
 <p>A real bound PVC that a pod can actually write to and read back from (not just a <code>StorageClass</code> object existing, and not just “the PVC bound” — a fresh RBD volume can still reject writes on a <code>fsGroup</code> mismatch, see <a href="#migrate-storage-to-ceph">Migrate Storage to Ceph</a>) confirms the whole chain — Ceph pool, CephX auth, ceph-csi, NetworkPolicy egress to the monitors — actually works end-to-end.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="networkpolicies-and-pod-security-admission"><a class="header" href="#networkpolicies-and-pod-security-admission">NetworkPolicies and Pod Security Admission</a></h1>
-<p>Every namespace this repo manages is default-deny on both ingress and egress, with explicit allow rules for only the traffic that’s actually needed — and carries an explicit, justified Pod Security Admission (PSA) level instead of the cluster’s implicit unrestricted default. Both are Tofu-managed <code>kubernetes_network_policy</code>/namespace-label resources, living in whichever unit already owns that namespace (<code>core-addons</code>, <code>backup</code>, <code>keycloak-infra</code>, <code>keycloak-realm</code>, <code>observability</code>) — no new Terragrunt unit or <code>dependency</code> wiring needed, since every cross-namespace rule below references another namespace purely by its automatic <code>kubernetes.io/metadata.name</code> label, not a Terragrunt output.</p>
+<p>Every namespace this repo manages is default-deny on both ingress and egress, with explicit allow rules for only the traffic that’s actually needed — and carries an explicit, justified Pod Security Admission (PSA) level instead of the cluster’s implicit unrestricted default. Namespaces owned by a Tofu unit get <code>kubernetes_network_policy</code>/namespace-label resources in that unit (<code>core-addons</code>, <code>backup</code>, <code>keycloak-infra</code>, <code>keycloak-realm</code>, <code>observability</code>); the apps under <code>apps/</code> carry <code>network-policies.yaml</code> in their <code>base/</code>. Every cross-namespace rule below references another namespace purely by its automatic <code>kubernetes.io/metadata.name</code> label, not a Terragrunt output.</p>
+<blockquote>
+<p><strong>Status: the policies are not enforced yet.</strong> The CNI is plain Flannel, which has no policy engine, so every NetworkPolicy in the cluster is accepted by the API and ignored by the dataplane. Found by opening a TCP connection from a pod in <code>homepage</code> to the <code>vaultwarden</code> Service despite default-deny policies in both namespaces. The earlier “verified against real functionality” claims in this page’s history only proved the apps worked, not that anything was blocked. <a href="#enable-networkpolicy-enforcement">Enable NetworkPolicy Enforcement</a> is the rollout; the policy set was audited and corrected beforehand because a set that has never been enforced always has gaps (see <a href="#what-the-audit-found">What the audit found</a>).</p>
+</blockquote>
+<hr>
+<h2 id="the-engine-kube-network-policies-deployed-by-this-repo"><a class="header" href="#the-engine-kube-network-policies-deployed-by-this-repo">The engine: kube-network-policies, deployed by this repo</a></h2>
+<p>Recommended and staged in <code>apps/kube-system/</code>: <a href="https://github.com/kubernetes-sigs/kube-network-policies">kubernetes-sigs/kube-network-policies</a> <strong>v1.2.0</strong> as a DaemonSet next to Flannel, managed by ArgoCD. Flannel keeps doing the networking; the agent adds an nftables/NFQUEUE hook that judges the first packet of every new connection of pods selected by some policy (<code>pkg/dataplane/controller.go</code>: “network policies are applied ONLY at the time the connection is initiated”). Flannel’s own docs name it as the supported way to add policy (<a href="https://github.com/flannel-io/flannel/blob/master/Documentation/netpol.md">flannel <code>netpol.md</code></a>).</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Node reboots</th><th>Talos / Tofu change</th><th>Verdict</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>kube-network-policies v1.2.0 via GitOps (chosen)</strong></td><td>none</td><td>none</td><td>Adds one DaemonSet. Fail-open by default (<code>--fail-open=true</code>): if the agent stops, the nfqueue rule bypasses and traffic flows. Rollback is deleting the DaemonSet. Can be switched on node by node. Newest fixes.</td></tr>
+<tr><td>Talos’ <code>kubeNetworkPoliciesEnabled</code> (<a href="https://docs.siderolabs.com/kubernetes-guides/cni/flannel">docs</a>)</td><td>none, but needs the bootstrap manifests re-synced (<code>upgrade-k8s</code>) and a machine-config change through Tofu</td><td><code>KubeFlannelCNIConfig</code> document or legacy <code>cluster.network.cni.flannel</code>; <code>talos_version</code> in <code>env.hcl</code> is still <code>v1.12.0</code>, so the patch has to be written for a config version that predates the option</td><td>Same engine, older: Talos 1.14.8 hard-codes <code>KubeNetworkPoliciesVersion = "v1.1.2"</code> (<a href="https://github.com/siderolabs/talos/blob/v1.14.8/pkg/machinery/constants/constants.go">constants.go</a>) and mounts no NRI socket (<a href="https://github.com/siderolabs/talos/issues/15189">siderolabs/talos#15189</a>), so new pods have an unenforced window. v1.1.3 fixed replies of connections that predate the agent being dropped (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/418">#418</a>) and node-initiated probe packets (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/417">#417</a>); v1.2.0 closed the pod-start window (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/452">#452</a>). Talos <code>main</code> is on v1.1.3. Revisit once a Talos release ships v1.2.0 or later.</td></tr>
+<tr><td>Replace Flannel with Cilium</td><td>every pod on every node restarts; a six-node Talos cut-over took a planned window (<a href="https://stdout.adegoodyer.com/posts/flannel-to-cilium-in-an-hour">field report</a>)</td><td><code>cluster.network.cni.name: none</code> (and optionally <code>proxy.disabled</code>), Helm install (<a href="https://docs.siderolabs.com/kubernetes-guides/cni/deploying-cilium">Sidero guide</a>, <a href="https://docs.cilium.io/en/stable/installation/k8s-install-talos-linux">Cilium on Talos</a>)</td><td>Best long-term feature set (audit mode, Hubble), but it rebuilds the dataplane under a live production cluster with MetalLB L2, Ceph RBD stalls and single-replica databases, and has no instant rollback. Disproportionate for enforcing 194 L3/L4 policies.</td></tr>
+<tr><td>Cilium chaining on Flannel (<a href="https://blog.zwindler.fr/en/2026/03/15/flannel-and-networkpolicies-how-to-add-support-with-cilium-in-cni-chaining-mode">blog walk-through</a>)</td><td>pods restart to pick up the chained CNI config</td><td>CNI config surgery on Talos’ managed Flannel</td><td>Unsupported shape on Talos, two moving datapaths. Rejected.</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Why not Talos’ built-in switch.</strong> It is the same agent, minus fixes this cluster needs, behind a machine-config change that touches all control planes and needs a manifest re-sync. Deploying the agent ourselves gives a pinned digest, GitOps rollback and a per-node canary. When Talos ships a recent enough agent, switching is one <code>KubeFlannelCNIConfig</code> field plus deleting <code>apps/kube-system/</code>.</p>
+<p><strong>Why the agent lives in <code>kube-system</code>.</strong> The ApplicationSet derives each app’s namespace from its directory name, and <code>kube-system</code> already runs the privileged <code>kube-flannel</code> and <code>kube-proxy</code> DaemonSets. A dedicated namespace would have been a fifth <code>privileged</code> one for a single DaemonSet.</p>
+<p><strong>Why <code>apps/kube-system/</code> has no <code>overlays/prod</code>.</strong> The ApplicationSet only discovers <code>apps/*/overlays/prod</code>, and merging that overlay is what turns enforcement on for all 36 namespaces. The staged directory is inert until the user adds it in a separate PR (see the guide).</p>
+<h3 id="what-enforcement-looks-like-to-a-policy-author"><a class="header" href="#what-enforcement-looks-like-to-a-policy-author">What enforcement looks like to a policy author</a></h3>
+<p>These are consequences of how the agent hooks packets, and they decide what a correct policy is. The first three are why the audit found real gaps.</p>
+<ul>
+<li><strong>Rules are judged after kube-proxy’s DNAT.</strong> Ports are the pod’s container ports and destinations are pod or node IPs, never Service ClusterIPs/ports. <code>allow-webhook-ingress</code> on <code>443</code> never matched a webhook listening on <code>10250</code>; <code>10.96.0.1/32:443</code> never matched the API server, which is <code>192.168.160.3-5:6443</code> (this is also why <a href="https://github.com/cert-manager/cert-manager/pull/9753">cert-manager’s own best-practice values added port 6443</a>). Keep the ClusterIP rule next to the real one only for engines that evaluate before DNAT.</li>
+<li><strong><code>ipBlock</code> matches pod IPs.</strong> <code>0.0.0.0/0:443</code> also reaches port 443 of every pod. Internet-egress rules in this repo <code>except</code> the pod CIDR (<code>10.244.0.0/16</code>) and anything that must reach an in-cluster HTTPS backend (Keycloak through ingress-nginx) has its own <code>namespaceSelector</code> rule.</li>
+<li><strong><code>hostNetwork</code> pods are outside policy</strong>, and their endpoints are node IPs. Prometheus scraping node-exporter and the kubelet, and anything calling the API server, needs an <code>ipBlock</code> rule over the node subnet. v1.2.0 skips <code>hostNetwork</code> pods when selecting; v1.1.x enrolled the node IP of every namespace-wide default-deny’s <code>hostNetwork</code> pods (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/380">#380</a>), which is one more reason not to run an old agent here.</li>
+<li><strong>Node-originated root traffic is accepted</strong> (<code>meta skuid 0</code>): kubelet probes, <code>kubectl port-forward</code>/<code>exec</code> need no rule. The API server runs as uid 65534 and is judged, so admission webhooks need the node-subnet ingress rule.</li>
+<li><strong>Existing connections are not judged at first.</strong> The agent runs <code>--strict-mode</code> (default), which re-evaluates established connections at most once an hour, so a wrong policy can surface up to an hour after the agent starts. The guide’s canary soak is sized to that.</li>
+<li><strong>Denials are logged</strong> at default verbosity as <code>Packet verdict ... verdict="deny" src=... dst=... srcPod=ns/pod dstPod=ns/pod direction=...</code>; <code>external</code> means an IP that is not a pod.</li>
+<li><strong>Fail-open.</strong> With the default <code>--fail-open=true</code> a stopped agent leaves its nftables rules in place but the queue rule has the <code>bypass</code> flag, so traffic passes. Stale rules disappear on reboot or when an agent starts again.</li>
+</ul>
+<h2 id="what-the-audit-found"><a class="header" href="#what-the-audit-found">What the audit found</a></h2>
+<p>The full per-namespace table (required flow, covering policy, gap) is the <a href="#networkpolicy-audit-prod-cluster-2026-12-29">NetworkPolicy Audit</a>. The corrections it made, all inert until enforcement and safe to apply first:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Problem</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>API server egress (argocd, cert-manager, external-secrets, metallb, monitoring, tuppr, velero, ceph-csi, csi-nfs)</td><td>ClusterIP <code>10.96.0.1:443</code> rule only</td><td>add node subnet <code>:6443</code></td></tr>
+<tr><td>ingress-nginx</td><td>no API server egress, no admission-webhook ingress</td><td>both added (8443 for the webhook)</td></tr>
+<tr><td>Webhook ingress (cert-manager, external-secrets, metallb)</td><td>Service port 443 instead of container ports 10250/10250/9443</td><td>per-namespace port map</td></tr>
+<tr><td>monitoring</td><td>no rule for API server, node-exporter <code>:9100</code>, CoreDNS <code>:9153</code>, operator webhook</td><td>added</td></tr>
+<tr><td>cloudflared</td><td>edge connection is <code>7844/TCP</code>, rule allowed <code>443</code> only</td><td><code>allow-edge-egress</code></td></tr>
+<tr><td>cert-manager</td><td>DNS-01 self check queries authoritative nameservers on 53</td><td><code>allow-dns01-self-check-egress</code></td></tr>
+<tr><td>ceph-csi-rbd</td><td>provisioner needs OSD/mgr ports as well as the monitors</td><td><code>allow-ceph-osd-egress</code></td></tr>
+<tr><td>arr-stack / media-requests</td><td>Seerr to Sonarr/Radarr had an egress rule but no ingress rule; Seerr had no route to TMDB</td><td>added both</td></tr>
+<tr><td>matrix-livekit</td><td>lk-jwt-service validates tokens against the homeserver’s public hostname</td><td>egress to ingress-nginx</td></tr>
+<tr><td>every <code>0.0.0.0/0</code> internet rule</td><td>also matched every pod</td><td>pod CIDR excepted</td></tr>
+</tbody>
+</table>
+</div>
+<p>Features that stop working by design once enforced (documented intent, deliberately left closed): changedetection.io and Mealie URL fetching, Jellyfin online metadata, Immich version checks and first-time model downloads, Vaultwarden icons/HIBP/push, Synapse push-gateway calls, Actual bank sync. Decide per app before enforcing; opening one is a pod-scoped <code>443</code> rule like Pinchflat’s.</p>
 <hr>
 <h2 id="the-base-pattern"><a class="header" href="#the-base-pattern">The base pattern</a></h2>
 <p>Every namespace gets three policies layered together (NetworkPolicies are additive — multiple policies selecting the same pods union their rules, they don’t override each other):</p>
@@ -1117,8 +1687,8 @@ kubectl get pods -n ceph-csi-rbd
 <p>Specific cross-namespace traffic gets its own additional policy, e.g. <code>velero</code>’s egress to <code>minio:9000</code> matched by an ingress rule on the <code>minio</code> side, or <code>ingress-nginx</code>’s ingress from anywhere on <code>80</code>/<code>443</code> since it’s the cluster’s actual entry point, not just another backend.</p>
 <h2 id="two-rules-worth-knowing-about"><a class="header" href="#two-rules-worth-knowing-about">Two rules worth knowing about</a></h2>
 <ul>
-<li><strong>Anything that calls the apiserver directly</strong> (ArgoCD’s application-controller, cert-manager, Velero, csi-driver-nfs, kube-state-metrics, MetalLB’s controller, Prometheus itself) needs egress to <code>10.96.0.1/32:443</code> — the in-cluster <code>kubernetes.default.svc</code> ClusterIP. It’s stable and has no pod selector to match against, hence an <code>ipBlock</code> instead of a namespace/pod selector.</li>
-<li><strong>Admission/conversion webhooks</strong> (<code>cert-manager-webhook</code>, <code>metallb-webhook-service</code>) need ingress on their port from the control-plane node subnet — not from any pod, since the apiserver calls webhooks directly from a control-plane node’s real IP, which a <code>namespaceSelector</code>/<code>podSelector</code> can’t express. Scoped via <code>var.network_cidr</code> (this environment’s <code>env.hcl</code> value — <code>192.168.160.0/27</code> for prod, <code>192.168.160.32/27</code> for dev), threaded into <code>core-addons</code>/<code>observability</code> rather than hardcoded, since a single literal here would have silently been wrong for whichever environment applied second.</li>
+<li><strong>Anything that calls the apiserver directly</strong> (ArgoCD’s application-controller, cert-manager, Velero, ingress-nginx, kube-state-metrics, MetalLB’s controller, Prometheus itself, tuppr) needs egress to the control-plane node subnet on <code>6443</code> — what the <code>kubernetes.default.svc</code> ClusterIP (<code>10.96.0.1:443</code>) is DNAT’ed to before a policy engine sees the packet. Not a pod, hence an <code>ipBlock</code> instead of a namespace/pod selector. The ClusterIP rule stays beside it for engines that evaluate before DNAT.</li>
+<li><strong>Admission/conversion webhooks</strong> (<code>cert-manager-webhook</code>, <code>metallb-webhook-service</code>, <code>external-secrets-webhook</code>, ingress-nginx’s admission webhook, the Prometheus operator, tuppr) need ingress on the webhook’s <strong>container</strong> port from the control-plane node subnet — not from any pod, since the apiserver calls webhooks directly from a control-plane node’s real IP, which a <code>namespaceSelector</code>/<code>podSelector</code> can’t express. Scoped via <code>var.network_cidr</code> (this environment’s <code>env.hcl</code> value), threaded into <code>core-addons</code>/<code>observability</code>/<code>backup</code> rather than hardcoded.</li>
 </ul>
 <h2 id="pod-security-admission-what-landed-where-and-why"><a class="header" href="#pod-security-admission-what-landed-where-and-why">Pod Security Admission: what landed where, and why</a></h2>
 <div class="table-wrapper">
@@ -1142,10 +1712,15 @@ kubectl get pods -n ceph-csi-rbd
 <li><strong>This repo’s own custom <code>install-ksops</code> initContainer</strong> (on ArgoCD’s repo-server, added when GitOps/ksops was wired up) had no <code>securityContext</code> at all — the one real gap keeping the <code>argocd</code> namespace off <code>restricted</code>, easy to miss since it’s not part of any upstream chart’s own defaults.</li>
 </ul>
 <h2 id="verifying-its-actually-enforced"><a class="header" href="#verifying-its-actually-enforced">Verifying it’s actually enforced</a></h2>
+<p>Listing the objects proves nothing: the API accepts a NetworkPolicy whether or not an engine implements it. The only proof is a connection that has to fail:</p>
+<pre><code class="language-bash">kubectl -n homepage run np-probe --rm -i --restart=Never --image=busybox:1.37 \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"np-probe","image":"busybox:1.37","command":["sh","-c","sleep 3; wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}'
+</code></pre>
+<p>The probe pod inherits <code>homepage</code>’s default-deny, so once enforced <code>exit=1</code> (timeout) is the correct answer; <code>exit=0</code> is the bug this page opens with. The <code>sleep 3</code> matters: an older agent does not judge a pod’s first second.</p>
 <pre><code class="language-bash">kubectl get networkpolicy -A
 kubectl get ns -o custom-columns=NAME:.metadata.name,ENFORCE:.metadata.labels."pod-security\.kubernetes\.io/enforce"
 </code></pre>
-<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. Beyond that, this round was verified against real functionality per namespace, not just “the policy applied”: a real Velero backup completing against the NetworkPolicy-restricted MinIO target, a real login through Keycloak (both directly and through the full oauth2-proxy OIDC flow), Grafana/Prometheus/Loki/Alertmanager all still working (including a real Discord alert delivery), and ArgoCD staying Synced/Healthy through a forced resync (proving the repo-server’s GitHub egress rule, not just cached state).</p>
+<p>Every namespace this repo manages should show at least 3 NetworkPolicies (the base trio) and an explicit <code>ENFORCE</code> value — no namespace should show <code>&lt;none&gt;</code>. The original Pod Security Admission rollout was verified against real functionality per namespace (a Velero backup against MinIO, a Keycloak login, Grafana/Prometheus/Loki/Alertmanager, an ArgoCD forced resync); the NetworkPolicy half of that round could not have been proven that way, since nothing was blocked.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="gitops-app-of-apps-and-secrets"><a class="header" href="#gitops-app-of-apps-and-secrets">GitOps: App-of-Apps and Secrets</a></h1>
 <p>ArgoCD is bootstrapped by Tofu (part of the <code>core-addons</code> unit, <code>tofu/modules/core-addons/main.tf</code> — see <a href="#terragrunt-units-and-multi-environment-layout">Terragrunt Units</a>), but the applications it manages live in git, under this repo’s <code>apps/</code> directory, not in Tofu. This page documents how that wiring works. For the actual step-by-step procedures (adding a new app, a new environment, a new encrypted secret), see the <a href="#onboard-a-new-app">Onboard a New App</a> and <a href="#stand-up-a-new-environment">Stand Up a New Environment</a> guides.</p>
@@ -1191,6 +1766,15 @@ kubectl exec -n argocd "$POD" -c repo-server -- \
 kubectl exec -n argocd "$POD" -c repo-server -- rm -rf /tmp/test-build
 </code></pre>
 <p>This uses the exact same binaries (and the exact same in-cluster age key) ArgoCD itself uses at sync time — a stronger check than anything a local <code>kustomize</code>/<code>sops</code> install could give, and the only way to test the ksops decryption path without actually syncing.</p>
+<h2 id="pre-merge-validation-ci"><a class="header" href="#pre-merge-validation-ci">Pre-merge validation (CI)</a></h2>
+<p>Merging to <code>main</code> deploys, so <code>.github/workflows/validate.yml</code> checks every pull request (and every push to <code>main</code>) before that happens. It needs no secrets: not the age key, and no cluster, Proxmox, Unifi or Cloudflare credentials. Each check is a script that runs the same way locally (<code>mise exec -- .github/scripts/&lt;script&gt;</code>).</p>
+<ul>
+<li><strong>Tofu</strong> (<code>validate-tofu.sh</code>): <code>tofu fmt -check</code> over <code>tofu/modules</code>, then <code>tofu init -backend=false</code> and <code>tofu validate</code> for every module, in a throwaway copy. The <code>locals</code> Terragrunt generates from <code>tofu/secrets.enc.yaml</code> (<code>secrets_tf</code> in <code>tofu/live/root.hcl</code>) are extracted from <code>root.hcl</code> and added to the copy, so modules that reference them validate without decrypting anything.</li>
+<li><strong>Manifests</strong> (<code>validate-apps.sh</code>, <code>render-apps.sh</code>): <code>kubectl kustomize apps/&lt;app&gt;/overlays/prod</code> for every app, failing on a build error or on any <code>__TOKEN__</code> placeholder the overlay’s <code>replacements:</code> left behind. The ksops plugin and age key aren’t available, so in the throwaway copy each ksops generator is replaced by the encrypted <code>*.enc.yaml</code> files it lists (minus their <code>sops:</code> metadata). sops only encrypts leaf values, so those render as Secrets with the real kind, name and namespace and <code>ENC[...]</code> values; the log names every generator swapped this way. The output is then checked with <code>kubeconform -strict</code> against the Kubernetes schemas for the pinned <code>kubectl</code> version and the <a href="https://github.com/datreeio/CRDs-catalog">datreeio CRDs-catalog</a> for CRDs. There is no blanket <code>-ignore-missing-schemas</code>: a kind with no schema fails the run, and the script lists the three kinds it skips (<code>CustomResourceDefinition</code>, and tuppr’s <code>TalosUpgrade</code>/<code>KubernetesUpgrade</code>, whose catalog schema predates the fields <code>apps/tuppr</code> sets).</li>
+<li><strong>Docs</strong>: <code>mdbook build docs</code>.</li>
+<li><strong>Workflows</strong>: <code>actionlint</code>.</li>
+</ul>
+<p>What CI does not do: <code>tofu plan</code> (it needs decrypted provider credentials and a live Proxmox/Unifi/Cloudflare, so it stays a local step the operator runs against prod), render <code>overlays/dev</code>, or prove secrets decrypt, since ksops itself is only exercised by Argo CD. The checks are not set as required status checks in the repository ruleset.</p>
 <h2 id="ksops-encrypted-manifests-under-apps"><a class="header" href="#ksops-encrypted-manifests-under-apps">ksops: encrypted manifests under apps/</a></h2>
 <p>ArgoCD’s repo-server has <a href="https://github.com/viaduct-ai/kustomize-sops">ksops</a> installed (patched in via <code>helm_release.argocd</code>’s values in <code>tofu/modules/core-addons/main.tf</code>: an init container copies the <code>ksops</code>/<code>kustomize</code> binaries into the repo-server, overriding the built-in <code>kustomize</code>), and is handed the same age private key already used for <code>tofu/secrets.enc.yaml</code> (mounted from a <code>kubernetes_secret.sops_age_key</code>, itself sourced from <code>~/.config/sops/age/keys.txt</code> — see <code>CLAUDE.md</code>’s “Secrets management”). This means any <code>kustomization.yaml</code> under <code>apps/</code> can reference a <code>ksops</code> generator to decrypt SOPS-encrypted files at sync time, the same way <code>tofu/secrets.enc.yaml</code> gets decrypted at plan time.</p>
 <p><code>.sops.yaml</code>’s rule for <code>apps/.*\.enc\.yaml$</code> only encrypts keys named <code>data</code>, <code>stringData</code>, or <code>email</code> — everything else in the manifest (the resource’s <code>kind</code>, <code>metadata.name</code>, non-sensitive <code>spec</code> fields) stays plaintext and human-reviewable in git. <code>email</code> is there specifically for cert-manager’s <code>ClusterIssuer</code>, which has no <code>secretRef</code> indirection for its ACME registration email — see <code>apps/cluster-addons/base/letsencrypt-prod-issuer.enc.yaml</code> for a worked example of a mostly-plaintext manifest with one encrypted leaf. If a new kind of genuinely sensitive field shows up in some other resource later, extend that regex rather than leaving it in plaintext. See the <a href="#onboard-a-new-app">Onboard a New App</a> guide for the exact steps to add a new encrypted secret.</p>
@@ -1302,7 +1886,7 @@ data:
 </code></pre>
 <p>Log in with username <code>admin</code> at the hostname above. <strong>This admin console stays internal/VPN-only, permanently</strong> — even once real apps go public. See <a href="#public-ingress-via-cloudflare-tunnel">Public Ingress via Cloudflare Tunnel</a>: Keycloak never gets a wildcard tunnel route, only a narrowly-scoped <code>/realms/homelab/*</code> route once a public app actually needs OIDC login, so <code>/admin</code> stays unreachable from the internet by construction.</p>
 <h2 id="trying-the-forward-auth-demo"><a class="header" href="#trying-the-forward-auth-demo">Trying the forward-auth demo</a></h2>
-<p>A test user (<code>demo</code>) already exists in the <code>homelab</code> realm:</p>
+<p>A test user (<code>demo</code>) exists in the <code>homelab</code> realm but is <strong>disabled</strong> (<code>keycloak_user.demo</code>, <code>enabled = false</code>), so the internet-reachable realm carries no standing account with a Tofu-known password. To use the demo, set <code>enabled = true</code>, apply <code>keycloak-realm</code>, and set it back afterwards:</p>
 <pre><code class="language-bash">kubectl get secret -n sso-demo sso-demo-user-credentials -o jsonpath='{.data.password}' | base64 -d
 </code></pre>
 <p>Visit <code>https://sso-demo.&lt;domain&gt;</code> (see the tabbed hostname above) from a browser on the LAN. It redirects through Keycloak login, then lands on the <code>whoami</code> page showing the request oauth2-proxy forwarded, including <code>X-Auth-Request-User</code>/<code>X-Auth-Request-Email</code> headers identifying who logged in.</p>
@@ -1312,6 +1896,31 @@ data:
 <p>Under the hood, this needs a <code>groups</code> claim in the token, which isn’t included by default — <code>keycloak_openid_client_scope.groups</code> is a reusable custom client scope with a <code>keycloak_openid_group_membership_protocol_mapper</code> (configured with <code>full_path = false</code>, so the claim is the plain group name rather than <code>/platform-admins</code>), attached to both clients as an <em>optional</em> scope (<code>keycloak_openid_client_optional_scopes</code>) rather than a default one — both apps already explicitly request it (ArgoCD’s <code>requestedScopes</code>, Grafana’s <code>scopes</code> config), so making it default too would only risk fighting Keycloak’s own built-in default-scope list for no benefit.</p>
 <p><strong>Break-glass recovery</strong>: both local admin credentials still exist (<code>kubectl get secret -n argocd argocd-secret -o jsonpath='{.data.admin\.password}' | base64 -d</code>; <code>kubectl get secret -n monitoring grafana-admin-credentials -o jsonpath='{.data.admin-password}' | base64 -d</code>) — if Keycloak itself is ever unreachable, flip <code>admin.enabled</code>/<code>auth.basic.enabled</code> back in Tofu and reapply to regain local access, then flip them off again once Keycloak’s back.</p>
 <p><strong>A real gotcha found live</strong>: the ArgoCD chart ships a default <code>configs.cm.url</code> value of <code>https://argocd.example.com</code> — this is what ArgoCD actually uses to build its OIDC <code>redirect_uri</code> (not the incoming request’s <code>Host</code> header), so leaving it unset produces a real “Invalid redirect URL” rejection from Keycloak on every login attempt. <code>configs.cm.url</code> is set explicitly to the real ArgoCD hostname to fix this.</p>
+<h2 id="realm-security-settings"><a class="header" href="#realm-security-settings">Realm security settings</a></h2>
+<p>Set on <code>keycloak_realm.homelab</code> and <code>keycloak_realm_events.homelab</code> (#186), so they survive a realm rebuild. <code>/realms/homelab/*</code> is reachable from the internet through the Cloudflare Tunnel, so the login page is publicly attackable.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>Value</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>Brute-force detection</td><td>on, temporary lockout, 5 failures, temporary lockouts starting at 1 min and capped at 15 min, failure counter resets after 12 h</td><td>Slows password guessing without a permanent lockout that anyone could use to lock a real user out for good</td></tr>
+<tr><td>Password policy</td><td><code>length(12) and notUsername and notEmail</code></td><td>NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated</td></tr>
+<tr><td>SSO session</td><td>14 days idle, 90 days max, remember-me enabled (same lifespans)</td><td>Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes</td></tr>
+<tr><td>Access token</td><td>5 minutes</td><td>Longer sessions must not mean longer-lived bearer tokens</td></tr>
+<tr><td>Passkeys</td><td>enabled, user verification and discoverable credential required</td><td>A passkey sign-in counts as the second factor</td></tr>
+<tr><td>Second factor</td><td>required for <code>platform-admins</code>, then everyone once <code>keycloak_mfa_enforce_all</code> is <code>true</code></td><td>Passwords alone are not enough on an internet-reachable login page. See <a href="#enroll-a-second-factor">Enroll a Second Factor</a></td></tr>
+<tr><td>Events</td><td>login and admin events stored 90 days, <code>jboss-logging</code> listener</td><td>Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak’s database only (admin console, Events)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app’s own session lapses, so an app that still prompts often has its own lifetime to raise.</p>
+<h3 id="known-gaps"><a class="header" href="#known-gaps">Known gaps</a></h3>
+<ul>
+<li><strong>The real client IP is not visible to Keycloak.</strong> Events show a pod-network address (<code>10.244.x.0</code>) because ingress-nginx runs with <code>externalTrafficPolicy: Cluster</code>, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in <code>core-addons</code>.</li>
+<li><strong>No password reset or email verification</strong> until SMTP exists (#185).</li>
+<li><strong>Client review (2026-12-20), no changes made:</strong> none of the 24 clients enforce PKCE, all use <code>web_origins = ["+"]</code>, and <code>mealie</code> has a path wildcard on a fixed host (<code>/login*</code>). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.</li>
+</ul>
 <h2 id="adding-a-real-app"><a class="header" href="#adding-a-real-app">Adding a real app</a></h2>
 <p>Wiring a new app into Keycloak — whether it has native OIDC support or needs the oauth2-proxy forward-auth pattern — is covered end-to-end in the <a href="#onboard-a-new-app">Onboard a New App</a> guide.</p>
 <h2 id="upstream-identity-federation-deferred"><a class="header" href="#upstream-identity-federation-deferred">Upstream identity federation (deferred)</a></h2>
@@ -1327,7 +1936,7 @@ data:
 <p><code>observability</code> sits alongside <code>backup</code>/<code>keycloak-infra</code> in the Terragrunt dependency graph (<code>core-addons</code> → {<code>backup</code>, <code>keycloak-infra</code>, <code>observability</code>} → <code>keycloak-realm</code>) rather than folding into <code>core-addons</code> — nothing downstream depends on its outputs, and it’s a distinct operational concern, the same reasoning that already kept <code>backup</code> and <code>keycloak-infra</code> split out. See <a href="#terragrunt-units-and-multi-environment-layout">Terragrunt Units</a> for the full unit layout.</p>
 <h2 id="whats-deployed-1"><a class="header" href="#whats-deployed-1">What’s deployed</a></h2>
 <ul>
-<li><strong>Prometheus</strong> (via the Prometheus Operator) scrapes cluster/node metrics and evaluates alerting rules. Retention is 15 days on a 20Gi NFS-backed PVC.</li>
+<li><strong>Prometheus</strong> (via the Prometheus Operator) scrapes cluster/node metrics and evaluates alerting rules. Retention is 15 days on a 20Gi NFS-backed PVC (about 11 GB used; see <a href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage</a>).</li>
 <li><strong>Alertmanager</strong> routes firing alerts to a Discord webhook.</li>
 </ul>
 <p><strong>Grafana</strong> (<code>admin</code> / a Tofu-generated password in the <code>grafana-admin-credentials</code> Secret, <code>monitoring</code> namespace). Ships with the chart’s own default dashboards for cluster and node metrics — no dashboard JSON authored in this repo. Reachable at:</p>
@@ -1348,7 +1957,7 @@ data:
 
 <ul>
 <li><strong>node-exporter</strong> and <strong>kube-state-metrics</strong> — bundled with the chart, give node-level and Kubernetes-object-level metrics respectively.</li>
-<li><strong>Loki</strong>, deployment mode <code>SingleBinary</code> (the chart’s own term for what’s now generally called “Monolithic” mode) — right-sized for homelab log volume, storing chunks on a 20Gi NFS-backed PVC rather than requiring an S3-compatible backend.</li>
+<li><strong>Loki</strong>, deployment mode <code>SingleBinary</code> (the chart’s own term for what’s now generally called “Monolithic” mode) — right-sized for homelab log volume, storing chunks on a 20Gi NFS-backed PVC (see <a href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage</a>) rather than requiring an S3-compatible backend.</li>
 <li><strong>Grafana Alloy</strong>, a DaemonSet on every node (including control planes — see “Talos control-plane taint” below) shipping every pod’s container logs into Loki, labeled by namespace/pod/container. The current, maintained log-shipping agent — Promtail is deprecated upstream.</li>
 </ul>
 <h2 id="alerting-whats-covered-and-where-it-goes"><a class="header" href="#alerting-whats-covered-and-where-it-goes">Alerting: what’s covered, and where it goes</a></h2>
@@ -1380,6 +1989,63 @@ kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annot
 <p><code>--force-conflicts</code> is needed because Helm and <code>kubectl</code> share field ownership of the CRDs. The printed version must equal the operator version the chart ships (<code>helm show chart</code> → <code>appVersion</code>).</p>
 <h3 id="lokis-open-source-chart-moved-to-grafana-community"><a class="header" href="#lokis-open-source-chart-moved-to-grafana-community">Loki’s open-source chart moved to <code>grafana-community</code></a></h3>
 <p>Since March 2026 the <code>grafana/loki</code> chart (versions 7.x) in <code>https://grafana.github.io/helm-charts</code> is maintained for Grafana Enterprise Logs only, and its default image tag stays at an old Loki version (7.7.0 still pins <code>grafana/loki:3.6.11</code> while its <code>appVersion</code> says 3.6.20). The open-source chart continues at <code>https://grafana-community.github.io/helm-charts</code> (forked from 6.55.0, so its major numbers are far ahead), which is where <code>helm_release.loki</code> pulls from. Its majors are frequent and each carries upgrade notes in the chart README, so read them before moving <code>chart_versions.loki</code> across a major.</p>
+<h2 id="storage-why-prometheus-and-loki-stay-on-nfs"><a class="header" href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage: why Prometheus and Loki stay on NFS</a></h2>
+<p>Prometheus’s upstream documentation says its TSDB does not support NFS, and Prometheus, Loki and Grafana all use the default <code>nfs-prod</code> StorageClass. Ceph RBD (<code>ceph-rbd-prod</code>) was evaluated as the alternative on 2026-12-29 and <strong>rejected: Prometheus and Loki stay on NFS.</strong> No Tofu change was made. The numbers below come from Prometheus itself and Loki, over the 15 days it holds (2026-12-14 to 2026-12-29, all times UTC).</p>
+<h3 id="evidence"><a class="header" href="#evidence">Evidence</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Signal</th><th>NFS (<code>nfs-prod</code>, TrueNAS)</th><th>Ceph RBD (<code>ceph-rbd-prod</code>)</th></tr>
+</thead>
+<tbody>
+<tr><td>Stalls that hurt Prometheus</td><td>3 in 15 days (12-16 13:14, 12-27 08:39, 12-28 22:49), each a gap of 153 to 187 s in every scrape target; 12-28 had a second 83 s gap after the restart. About 9.8 minutes of missing samples in total, 0.045% of the window</td><td>Not measured on Prometheus. Device-level stalls (I/O in flight, zero completions for at least 1 minute) on the workers: 137 episodes across the three workers, 100 of them 3 minutes or longer, longest 25 minutes; about 9 a day since 12-21</td></tr>
+<tr><td>Time stalled</td><td>About 0.05%</td><td>Per worker over 15 days: <code>k8s-node-00</code> 473 min (2.2%), <code>k8s-node-01</code> 98 min (0.46%), <code>k8s-node-02</code> 72 min (0.34%). Average about 1%, which is roughly 20 times the NFS figure and 50 times it on <code>k8s-node-00</code>, where Prometheus runs today</td></tr>
+<tr><td>Restarts</td><td>3 in-place restarts of the <code>prometheus</code> container in 15 days (12-16, 12-27, 12-28), each right after one of the gaps above and all under the operator’s default 3 s probe, so consistent with liveness kills; the termination reason is gone with the replaced pod. None since the 5-minute probe window of 4e3bf4a went live (pod started 12-28 23:42)</td><td>Not applicable; the rule in <code>CLAUDE.md</code> would need a probe window of at least 30 minutes, longer than the longest observed stall (25 minutes)</td></tr>
+<tr><td>Corruption</td><td><code>prometheus_tsdb_wal_corruptions_total</code>, <code>compactions_failed_total</code>, <code>head_truncations_failed_total</code>, <code>checkpoint_creations_failed_total</code>, <code>reloads_failures_total</code>: all 0 over 15 days</td><td>Not applicable</td></tr>
+<tr><td>TSDB speed</td><td>WAL fsync mean 74 ms (worst 5-minute mean 0.40 s); compaction mean 7.6 s, p99 31 s, 258 of 259 compactions under 32 s; head GC mean 55 ms; WAL replay after a restart at most 36 s</td><td>Not measured</td></tr>
+<tr><td>Loki</td><td>3 episodes of <code>POST /loki/api/v1/push</code> 500s with 5 s <code>DeadlineExceeded</code> at 12-16 13:15 to 13:20, 12-27 08:40 to 08:45 and 12-28 22:50 to 22:55, the same minutes as the Prometheus gaps; no Loki or Grafana container restarts in 15 days</td><td>Not measured</td></tr>
+</tbody>
+</table>
+</div>
+<p>How the evidence reads:</p>
+<ul>
+<li><strong>The NFS stalls are shared, not node-local.</strong> On 12-27 and 12-28 Prometheus ran on <code>k8s-node-00</code> and Loki on <code>k8s-node-02</code>, yet both stalled in the same minutes. Nothing else visible failed: a search of every namespace’s logs for timeout and stale-handle messages in those windows is dominated by <code>loki-0</code> and its canaries (20 or more matching lines each; every other pod 8 or fewer). The cause is on the TrueNAS side or the path to it, and it is rare.</li>
+<li><strong>None of the three coincided with an RBD stall.</strong> No RBD episode overlapped any of the three NFS events by -5 to +15 minutes, so the two failure modes are independent.</li>
+<li><strong>The stalls are short against the probe, long against the old probe.</strong> Each event is around 3 to 5 minutes, which is why the default probe restarted Prometheus three times and the 5-minute window from 4e3bf4a should usually ride them out. Each kill costs a restart, a WAL replay of at most 36 s, and a short scrape gap; no data was lost beyond that.</li>
+<li><strong>RBD stalls are more frequent and longer.</strong> Prometheus is also the component that raises <code>RBDDeviceIOStalled</code>, so a stall that blocks it blinds the alert that would report it. <code>RBDDeviceIOStalled</code> (15-minute rule) has never fired in the window; its pending state reached 8 device series after the rule was added.</li>
+<li><strong>Loki would lose logs.</strong> Alloy’s default push retries give up after roughly 8 to 9 minutes of backoff [INFERENCE: chart defaults not re-checked], and device-level RBD stalls of 10 minutes or more happened 33 times in 15 days. On NFS, Alloy retried through every stall and no stall-related drops show in its logs; the steady <code>no retries left, dropping data</code> lines until 12-19 (about 175 an hour, none since) are rejected out-of-order entries from ceph-csi, not storage.</li>
+<li><strong>The upstream “no NFS” rule is not showing up as a problem here.</strong> There are no WAL corruptions or failed compactions, and the TSDB is small (150,000 head series, 11.3 GB in total: 10.7 GB blocks, 0.46 GB WAL, 0.11 GB head chunks).</li>
+<li><strong>Not measured, so not claimed.</strong> How Prometheus would behave on a stalled RBD volume was not tested; the RBD column is the stall frequency of the devices, an upper bound on exposure, since a stalled <code>write()</code> to the page cache does not always block. The <code>node_nfs_*</code> metrics only have about 9 hours of history, so NFS retransmissions give no signal.</li>
+</ul>
+<h3 id="decision"><a class="header" href="#decision">Decision</a></h3>
+<ul>
+<li><strong>Prometheus stays on <code>nfs-prod</code>.</strong> Moving it would trade about 3 short stalls per 15 days for several multi-minute stalls a day, to satisfy an upstream recommendation whose failure mode (corruption) has not been observed. The 5-minute probe window already covers the NFS stalls seen.</li>
+<li><strong>Loki stays on <code>nfs-prod</code></strong> (and Grafana, 2Gi, which has not restarted).</li>
+<li><strong>No <code>retentionSize</code> and no PVC resize.</strong> On NFS the PVC size is not enforced: <code>kubelet_volume_stats_*</code> for all three monitoring PVCs reports the whole TrueNAS dataset (about 1.41 TB, 962 GB used), so the 20Gi is nominal and <code>KubePersistentVolumeFillingUp</code> on these PVCs tracks the NAS, not Prometheus. Actual use is 11.3 GB for 15 days of retention; watch NAS capacity rather than this PVC.</li>
+<li><strong>Velero:</strong> metrics and logs need no <code>backup.velero.io/backup-volumes</code> annotation even on a Ceph volume: history is not disaster-recovery-critical (see “Restoring into a fresh cluster” below), so a Ceph-backed Prometheus would be a deliberate exception to the standing annotation rule.</li>
+</ul>
+<h3 id="revisit-when"><a class="header" href="#revisit-when">Revisit when</a></h3>
+<ul>
+<li>A Prometheus or Loki restart or gap appears that is not explained by a node reboot, or any WAL corruption or failed compaction counter moves.</li>
+<li>NFS stalls exceed the 5-minute probe window.</li>
+<li>RBD stalls stop being a daily event (the cause is in #165).</li>
+</ul>
+<p>Re-run these against Prometheus (<code>kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090</code>):</p>
+<pre><code class="language-promql">changes(process_start_time_seconds{job="kube-prometheus-stack-prometheus",container="prometheus"}[15d])
+increase(prometheus_tsdb_wal_corruptions_total[15d]) + increase(prometheus_tsdb_compactions_failed_total[15d])
+histogram_quantile(0.99, sum by (le) (rate(prometheus_tsdb_compaction_duration_seconds_bucket[15d])))
+prometheus_tsdb_storage_blocks_bytes + prometheus_tsdb_wal_storage_size_bytes + prometheus_tsdb_head_chunks_storage_size_bytes
+</code></pre>
+<p>For scrape gaps, fetch <code>up{job="kube-prometheus-stack-prometheus"}[15d]</code> and look for neighbouring samples more than 75 s apart. For Loki, query its own logs in Grafana: <code>{namespace="monitoring",pod="loki-0"} |= "POST /loki/api/v1/push" |= "(500)"</code>.</p>
+<h3 id="if-the-decision-is-ever-reversed-not-exercised"><a class="header" href="#if-the-decision-is-ever-reversed-not-exercised">If the decision is ever reversed (not exercised)</a></h3>
+<p>The Prometheus Operator cannot change a <code>volumeClaimTemplate</code> in place, and an existing PVC of the same name is reused whatever StorageClass the template names (see <a href="#migrate-storage-to-ceph">Migrate Storage to Ceph</a>), so a move is a manual cutover plus one <code>observability</code> apply:</p>
+<ol>
+<li>Add a <code>ceph_storage_class_name</code> variable to <code>tofu/modules/observability</code>, wired from <code>core-addons</code>’ <code>ceph_rbd_storage_class_name</code> output the way <code>keycloak-infra</code> and <code>backup</code> receive it, and use it in <code>storageSpec</code>. Set <code>retentionSize</code> to about 80% of the new PVC, and raise the Prometheus liveness window to at least 30 minutes (<code>failureThreshold = 180</code> at <code>periodSeconds = 10</code>) per the Ceph rule in <code>CLAUDE.md</code>.</li>
+<li>Set the old PV’s reclaim policy to <code>Retain</code>, scale Prometheus to 0 with <code>kubectl -n monitoring patch prometheus kube-prometheus-stack-prometheus --type merge -p '{"spec":{"replicas":0}}'</code> (a clean shutdown leaves the WAL intact), and delete the old PVC.</li>
+<li>Create a PVC with the exact StatefulSet name (<code>prometheus-kube-prometheus-stack-prometheus-db-prometheus-kube-prometheus-stack-prometheus-0</code>) on the Ceph class, and copy the retained volume’s contents into it with a temporary pod running as uid 1000 with <code>fsGroup</code> 2000 (the Prometheus pod’s own security context). Skipping the copy loses the history; a restore of metrics and logs from backup is not possible, since neither is backed up.</li>
+<li>Run <code>terragrunt apply</code> in <code>tofu/live/prod/observability</code>. The plan should show only <code>helm_release.kube_prometheus_stack</code> updating in place (<code>storageClassName</code>, <code>retentionSize</code>, probe values); the operator then recreates the StatefulSet and binds the pre-created PVC.</li>
+<li>Rollback: revert the change, apply, scale back as above onto a new NFS PVC, and copy the data back from the Retained PV, which is why step 2 sets <code>Retain</code> and the old PV should be deleted only after a week of clean running.</li>
+</ol>
 <h2 id="verifying-its-actually-working"><a class="header" href="#verifying-its-actually-working">Verifying it’s actually working</a></h2>
 <pre><code class="language-bash">kubectl -n monitoring get pods
 </code></pre>
@@ -1420,6 +2086,7 @@ velero schedule get
 <h2 id="restoring-into-a-fresh-cluster-2"><a class="header" href="#restoring-into-a-fresh-cluster-2">Restoring into a fresh cluster</a></h2>
 <p>Since Velero’s own <code>BackupStorageLocation</code> points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (<code>terragrunt run --all apply</code> after <code>terragrunt run --all destroy</code>, or onto new hardware) that reconnects to the <em>same</em> NFS export will have a working, populated <code>BackupStorageLocation</code> again as soon as <code>helm_release.velero</code> applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply.</p>
 <p>For the actual restore commands (and the real backup → delete → restore round-trip this was verified against), see the <a href="#restore-from-a-backup">Restore From a Backup</a> guide.</p>
+<p><strong>Only one restore has ever been proven end to end (see above), while 17 volumes in 15 namespaces are backed up.</strong> <a href="#run-a-restore-drill">Run a Restore Drill</a> restores each of them into a throwaway <code>drill-&lt;app&gt;</code> namespace on prod, verifies the data and cleans up; it is how a backup change or a new annotated app gets proven.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="automated-talos-and-kubernetes-upgrades-tuppr"><a class="header" href="#automated-talos-and-kubernetes-upgrades-tuppr">Automated Talos and Kubernetes Upgrades (tuppr)</a></h1>
 <p><a href="https://tuppr.home-operations.com">tuppr</a> (home-operations, AGPL-3.0, pre-1.0) is a controller that rolls Talos and Kubernetes upgrades from custom resources, so a version bump is a pull request instead of a <code>talosctl</code> session (#156). It lives in <code>apps/tuppr/</code> and is synced by Argo CD like any other app. The manual route in <a href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a> stays as the break-glass path: tuppr cannot help when the API server is down.</p>
@@ -1546,7 +2213,7 @@ existing ClusterIP Service → the app's existing Ingress → the app's Service/
 <tr><td>Public hostname → internal Service routing rules</td><td><code>cloudflare_zero_trust_tunnel_cloudflared_config</code> (remote-managed mode — <code>cloudflared</code> runs with just <code>--token</code>, no mounted config file to keep in sync)</td></tr>
 <tr><td>Public DNS record per app (<code>&lt;hostname&gt; → &lt;tunnel-id&gt;.cfargotunnel.com</code>)</td><td><code>cloudflare_dns_record</code> (provider v5 name — v4’s <code>cloudflare_record</code> is deprecated). Uses the <em>existing</em> DNS-Zone-Edit token scope, no new permission needed for this piece specifically.</td></tr>
 <tr><td>The <code>cloudflared</code> pod itself</td><td>Hand-rolled <code>kubernetes_deployment</code>, not a chart — Cloudflare doesn’t publish an official one, and this repo already avoids third-party charts for pinned-version risk (see Postgres in <code>keycloak-infra</code>, MinIO in <code>backup</code>)</td></tr>
-<tr><td>NetworkPolicy</td><td>Reuse the existing <code>allow_internet_egress</code> pattern (port 443 to <code>0.0.0.0/0</code>, already used by cert-manager/ArgoCD in <code>core-addons/main.tf</code>) plus DNS egress. No <code>hostNetwork</code>/<code>hostPID</code>/<code>hostPath</code> need, so <code>restricted</code> PSA should be achievable — unlike the <code>privileged</code> node-level DaemonSets elsewhere in this cluster.</td></tr>
+<tr><td>NetworkPolicy</td><td>Reuse the existing <code>allow_internet_egress</code> pattern (port 443 to <code>0.0.0.0/0</code> minus the pod CIDR, already used by cert-manager/ArgoCD in <code>core-addons/main.tf</code>) plus DNS egress, plus <code>7844/TCP</code> for the edge connection itself (<code>cloudflared</code> runs <code>--protocol http2</code>; 443 only covers Cloudflare’s API and update endpoints — <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/">Cloudflare’s firewall requirements</a>). No <code>hostNetwork</code>/<code>hostPID</code>/<code>hostPath</code> need, so <code>restricted</code> PSA should be achievable — unlike the <code>privileged</code> node-level DaemonSets elsewhere in this cluster.</td></tr>
 </tbody>
 </table>
 </div>

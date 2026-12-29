@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b5607fa0.js";
+            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-b6277beb.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -225,6 +225,15 @@ kubectl exec -n argocd "$POD" -c repo-server -- \
 kubectl exec -n argocd "$POD" -c repo-server -- rm -rf /tmp/test-build
 </code></pre>
 <p>This uses the exact same binaries (and the exact same in-cluster age key) ArgoCD itself uses at sync time — a stronger check than anything a local <code>kustomize</code>/<code>sops</code> install could give, and the only way to test the ksops decryption path without actually syncing.</p>
+<h2 id="pre-merge-validation-ci"><a class="header" href="#pre-merge-validation-ci">Pre-merge validation (CI)</a></h2>
+<p>Merging to <code>main</code> deploys, so <code>.github/workflows/validate.yml</code> checks every pull request (and every push to <code>main</code>) before that happens. It needs no secrets: not the age key, and no cluster, Proxmox, Unifi or Cloudflare credentials. Each check is a script that runs the same way locally (<code>mise exec -- .github/scripts/&lt;script&gt;</code>).</p>
+<ul>
+<li><strong>Tofu</strong> (<code>validate-tofu.sh</code>): <code>tofu fmt -check</code> over <code>tofu/modules</code>, then <code>tofu init -backend=false</code> and <code>tofu validate</code> for every module, in a throwaway copy. The <code>locals</code> Terragrunt generates from <code>tofu/secrets.enc.yaml</code> (<code>secrets_tf</code> in <code>tofu/live/root.hcl</code>) are extracted from <code>root.hcl</code> and added to the copy, so modules that reference them validate without decrypting anything.</li>
+<li><strong>Manifests</strong> (<code>validate-apps.sh</code>, <code>render-apps.sh</code>): <code>kubectl kustomize apps/&lt;app&gt;/overlays/prod</code> for every app, failing on a build error or on any <code>__TOKEN__</code> placeholder the overlay’s <code>replacements:</code> left behind. The ksops plugin and age key aren’t available, so in the throwaway copy each ksops generator is replaced by the encrypted <code>*.enc.yaml</code> files it lists (minus their <code>sops:</code> metadata). sops only encrypts leaf values, so those render as Secrets with the real kind, name and namespace and <code>ENC[...]</code> values; the log names every generator swapped this way. The output is then checked with <code>kubeconform -strict</code> against the Kubernetes schemas for the pinned <code>kubectl</code> version and the <a href="https://github.com/datreeio/CRDs-catalog">datreeio CRDs-catalog</a> for CRDs. There is no blanket <code>-ignore-missing-schemas</code>: a kind with no schema fails the run, and the script lists the three kinds it skips (<code>CustomResourceDefinition</code>, and tuppr’s <code>TalosUpgrade</code>/<code>KubernetesUpgrade</code>, whose catalog schema predates the fields <code>apps/tuppr</code> sets).</li>
+<li><strong>Docs</strong>: <code>mdbook build docs</code>.</li>
+<li><strong>Workflows</strong>: <code>actionlint</code>.</li>
+</ul>
+<p>What CI does not do: <code>tofu plan</code> (it needs decrypted provider credentials and a live Proxmox/Unifi/Cloudflare, so it stays a local step the operator runs against prod), render <code>overlays/dev</code>, or prove secrets decrypt, since ksops itself is only exercised by Argo CD. The checks are not set as required status checks in the repository ruleset.</p>
 <h2 id="ksops-encrypted-manifests-under-apps"><a class="header" href="#ksops-encrypted-manifests-under-apps">ksops: encrypted manifests under apps/</a></h2>
 <p>ArgoCD’s repo-server has <a href="https://github.com/viaduct-ai/kustomize-sops">ksops</a> installed (patched in via <code>helm_release.argocd</code>’s values in <code>tofu/modules/core-addons/main.tf</code>: an init container copies the <code>ksops</code>/<code>kustomize</code> binaries into the repo-server, overriding the built-in <code>kustomize</code>), and is handed the same age private key already used for <code>tofu/secrets.enc.yaml</code> (mounted from a <code>kubernetes_secret.sops_age_key</code>, itself sourced from <code>~/.config/sops/age/keys.txt</code> — see <code>CLAUDE.md</code>’s “Secrets management”). This means any <code>kustomization.yaml</code> under <code>apps/</code> can reference a <code>ksops</code> generator to decrypt SOPS-encrypted files at sync time, the same way <code>tofu/secrets.enc.yaml</code> gets decrypted at plan time.</p>
 <p><code>.sops.yaml</code>’s rule for <code>apps/.*\.enc\.yaml$</code> only encrypts keys named <code>data</code>, <code>stringData</code>, or <code>email</code> — everything else in the manifest (the resource’s <code>kind</code>, <code>metadata.name</code>, non-sensitive <code>spec</code> fields) stays plaintext and human-reviewable in git. <code>email</code> is there specifically for cert-manager’s <code>ClusterIssuer</code>, which has no <code>secretRef</code> indirection for its ACME registration email — see <code>apps/cluster-addons/base/letsencrypt-prod-issuer.enc.yaml</code> for a worked example of a mostly-plaintext manifest with one encrypted leaf. If a new kind of genuinely sensitive field shows up in some other resource later, extend that regex rather than leaving it in plaintext. See the <a href="../guides/onboard-a-new-app.html">Onboard a New App</a> guide for the exact steps to add a new encrypted secret.</p>

@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b5607fa0.js";
+            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-b6277beb.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -240,6 +240,16 @@
     reference/            # dry factual lookups (this page included)
     explanation/          # architecture and design-decision writeups
   book/               # gitignored build output — `mdbook build docs` to generate locally
+</code></pre>
+<h2 id="github"><a class="header" href="#github"><code>.github/</code></a></h2>
+<pre><code>.github/
+  workflows/
+    docs.yml            # builds the book; deploys it and per-PR previews to gh-pages
+    validate.yml        # pre-merge checks (see "Pre-merge validation" in the GitOps page)
+  scripts/
+    validate-tofu.sh    # tofu fmt -check + init/validate for every tofu/modules/* unit
+    render-apps.sh      # kustomize-builds every apps/*/overlays/prod, flags leftover __TOKEN__s
+    validate-apps.sh    # render-apps.sh + kubeconform
 </code></pre>
 
                     </main>

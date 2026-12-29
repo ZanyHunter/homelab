@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-b5607fa0.js";
+            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-b6277beb.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -224,7 +224,7 @@
 </code></pre>
 <p>Log in with username <code>admin</code> at the hostname above. <strong>This admin console stays internal/VPN-only, permanently</strong> — even once real apps go public. See <a href="./public-ingress.html">Public Ingress via Cloudflare Tunnel</a>: Keycloak never gets a wildcard tunnel route, only a narrowly-scoped <code>/realms/homelab/*</code> route once a public app actually needs OIDC login, so <code>/admin</code> stays unreachable from the internet by construction.</p>
 <h2 id="trying-the-forward-auth-demo"><a class="header" href="#trying-the-forward-auth-demo">Trying the forward-auth demo</a></h2>
-<p>A test user (<code>demo</code>) already exists in the <code>homelab</code> realm:</p>
+<p>A test user (<code>demo</code>) exists in the <code>homelab</code> realm but is <strong>disabled</strong> (<code>keycloak_user.demo</code>, <code>enabled = false</code>), so the internet-reachable realm carries no standing account with a Tofu-known password. To use the demo, set <code>enabled = true</code>, apply <code>keycloak-realm</code>, and set it back afterwards:</p>
 <pre><code class="language-bash">kubectl get secret -n sso-demo sso-demo-user-credentials -o jsonpath='{.data.password}' | base64 -d
 </code></pre>
 <p>Visit <code>https://sso-demo.&lt;domain&gt;</code> (see the tabbed hostname above) from a browser on the LAN. It redirects through Keycloak login, then lands on the <code>whoami</code> page showing the request oauth2-proxy forwarded, including <code>X-Auth-Request-User</code>/<code>X-Auth-Request-Email</code> headers identifying who logged in.</p>
@@ -234,6 +234,31 @@
 <p>Under the hood, this needs a <code>groups</code> claim in the token, which isn’t included by default — <code>keycloak_openid_client_scope.groups</code> is a reusable custom client scope with a <code>keycloak_openid_group_membership_protocol_mapper</code> (configured with <code>full_path = false</code>, so the claim is the plain group name rather than <code>/platform-admins</code>), attached to both clients as an <em>optional</em> scope (<code>keycloak_openid_client_optional_scopes</code>) rather than a default one — both apps already explicitly request it (ArgoCD’s <code>requestedScopes</code>, Grafana’s <code>scopes</code> config), so making it default too would only risk fighting Keycloak’s own built-in default-scope list for no benefit.</p>
 <p><strong>Break-glass recovery</strong>: both local admin credentials still exist (<code>kubectl get secret -n argocd argocd-secret -o jsonpath='{.data.admin\.password}' | base64 -d</code>; <code>kubectl get secret -n monitoring grafana-admin-credentials -o jsonpath='{.data.admin-password}' | base64 -d</code>) — if Keycloak itself is ever unreachable, flip <code>admin.enabled</code>/<code>auth.basic.enabled</code> back in Tofu and reapply to regain local access, then flip them off again once Keycloak’s back.</p>
 <p><strong>A real gotcha found live</strong>: the ArgoCD chart ships a default <code>configs.cm.url</code> value of <code>https://argocd.example.com</code> — this is what ArgoCD actually uses to build its OIDC <code>redirect_uri</code> (not the incoming request’s <code>Host</code> header), so leaving it unset produces a real “Invalid redirect URL” rejection from Keycloak on every login attempt. <code>configs.cm.url</code> is set explicitly to the real ArgoCD hostname to fix this.</p>
+<h2 id="realm-security-settings"><a class="header" href="#realm-security-settings">Realm security settings</a></h2>
+<p>Set on <code>keycloak_realm.homelab</code> and <code>keycloak_realm_events.homelab</code> (#186), so they survive a realm rebuild. <code>/realms/homelab/*</code> is reachable from the internet through the Cloudflare Tunnel, so the login page is publicly attackable.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>Value</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>Brute-force detection</td><td>on, temporary lockout, 5 failures, temporary lockouts starting at 1 min and capped at 15 min, failure counter resets after 12 h</td><td>Slows password guessing without a permanent lockout that anyone could use to lock a real user out for good</td></tr>
+<tr><td>Password policy</td><td><code>length(12) and notUsername and notEmail</code></td><td>NIST 800-63B favours length over complexity rules and periodic rotation. Applies at the next password change; existing passwords are not invalidated</td></tr>
+<tr><td>SSO session</td><td>14 days idle, 90 days max, remember-me enabled (same lifespans)</td><td>Fewer re-logins. Remember-me is what makes the cookie persistent: without it the session ends when the browser closes</td></tr>
+<tr><td>Access token</td><td>5 minutes</td><td>Longer sessions must not mean longer-lived bearer tokens</td></tr>
+<tr><td>Passkeys</td><td>enabled, user verification and discoverable credential required</td><td>A passkey sign-in counts as the second factor</td></tr>
+<tr><td>Second factor</td><td>required for <code>platform-admins</code>, then everyone once <code>keycloak_mfa_enforce_all</code> is <code>true</code></td><td>Passwords alone are not enough on an internet-reachable login page. See <a href="../guides/enroll-second-factor.html">Enroll a Second Factor</a></td></tr>
+<tr><td>Events</td><td>login and admin events stored 90 days, <code>jboss-logging</code> listener</td><td>Failures log at WARN to stdout, which Alloy ships to Loki; successes are stored in Keycloak’s database only (admin console, Events)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each app also has its own session (oauth2-proxy cookie, Grafana, Immich, Vaultwarden, and so on). A long Keycloak session only removes the re-login when the app’s own session lapses, so an app that still prompts often has its own lifetime to raise.</p>
+<h3 id="known-gaps"><a class="header" href="#known-gaps">Known gaps</a></h3>
+<ul>
+<li><strong>The real client IP is not visible to Keycloak.</strong> Events show a pod-network address (<code>10.244.x.0</code>) because ingress-nginx runs with <code>externalTrafficPolicy: Cluster</code>, which source-NATs inbound connections. Brute-force detection locks per user, not per IP, so it still works, but the audit trail cannot say where an attempt came from. Fixing it means changing the ingress-nginx Service in <code>core-addons</code>.</li>
+<li><strong>No password reset or email verification</strong> until SMTP exists (#185).</li>
+<li><strong>Client review (2026-12-20), no changes made:</strong> none of the 24 clients enforce PKCE, all use <code>web_origins = ["+"]</code>, and <code>mealie</code> has a path wildcard on a fixed host (<code>/login*</code>). No client uses implicit, direct-access or service-account flows. PKCE and refresh-token rotation need a per-app check that the app and oauth2-proxy handle them, so they are not switched on realm-wide.</li>
+</ul>
 <h2 id="adding-a-real-app"><a class="header" href="#adding-a-real-app">Adding a real app</a></h2>
 <p>Wiring a new app into Keycloak — whether it has native OIDC support or needs the oauth2-proxy forward-auth pattern — is covered end-to-end in the <a href="../guides/onboard-a-new-app.html">Onboard a New App</a> guide.</p>
 <h2 id="upstream-identity-federation-deferred"><a class="header" href="#upstream-identity-federation-deferred">Upstream identity federation (deferred)</a></h2>

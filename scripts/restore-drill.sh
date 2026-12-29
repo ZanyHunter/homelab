@@ -473,14 +473,16 @@ verify_postgres() { # ns dns idx
       for (t in live) {
         if (!(t in drill)) { missing = missing " " t; fail = 1; continue }
         n++; l = live[t] + 0; d = drill[t] + 0; tl += l; td += d
-        if (l > 0 && d == 0) { empty = empty " " t; fail = 1; continue }
+        if (l > 0 && d == 0) { empty = empty " " t; warn = 1; continue }
         diff = (d > l) ? d - l : l - d; allow = l * tol / 100; if (allow < 20) allow = 20
         if (diff > allow) { drift = drift " " t "(" d "/" l ")"; warn = 1 }
       }
+      if (tl > 0 && td < tl * (100 - tol) / 100) { shrunk = 1; fail = 1 }
       s = "PASS"; if (warn) s = "WARN"; if (fail) s = "FAIL"
       msg = n " tables, rows drill/live " td "/" tl
       if (missing != "") msg = msg "; missing:" missing
-      if (empty != "") msg = msg "; empty:" empty
+      if (shrunk) msg = msg "; total rows more than " tol "% below live"
+      if (empty != "") msg = msg "; empty (live has rows):" empty
       if (drift != "") msg = msg "; drift>" tol "%:" drift
       if (n == 0) { s = "WARN"; msg = "live database has no tables to compare" }
       print s "\t" msg

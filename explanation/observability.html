@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a534fa4d.js";
+            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-3adc3795.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,7 +188,7 @@
 <p><code>observability</code> sits alongside <code>backup</code>/<code>keycloak-infra</code> in the Terragrunt dependency graph (<code>core-addons</code> → {<code>backup</code>, <code>keycloak-infra</code>, <code>observability</code>} → <code>keycloak-realm</code>) rather than folding into <code>core-addons</code> — nothing downstream depends on its outputs, and it’s a distinct operational concern, the same reasoning that already kept <code>backup</code> and <code>keycloak-infra</code> split out. See <a href="./terragrunt-units.html">Terragrunt Units</a> for the full unit layout.</p>
 <h2 id="whats-deployed"><a class="header" href="#whats-deployed">What’s deployed</a></h2>
 <ul>
-<li><strong>Prometheus</strong> (via the Prometheus Operator) scrapes cluster/node metrics and evaluates alerting rules. Retention is 15 days on a 20Gi NFS-backed PVC.</li>
+<li><strong>Prometheus</strong> (via the Prometheus Operator) scrapes cluster/node metrics and evaluates alerting rules. Retention is 15 days on a 20Gi NFS-backed PVC (about 11 GB used; see <a href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage</a>).</li>
 <li><strong>Alertmanager</strong> routes firing alerts to a Discord webhook.</li>
 </ul>
 <p><strong>Grafana</strong> (<code>admin</code> / a Tofu-generated password in the <code>grafana-admin-credentials</code> Secret, <code>monitoring</code> namespace). Ships with the chart’s own default dashboards for cluster and node metrics — no dashboard JSON authored in this repo. Reachable at:</p>
@@ -209,7 +209,7 @@
 
 <ul>
 <li><strong>node-exporter</strong> and <strong>kube-state-metrics</strong> — bundled with the chart, give node-level and Kubernetes-object-level metrics respectively.</li>
-<li><strong>Loki</strong>, deployment mode <code>SingleBinary</code> (the chart’s own term for what’s now generally called “Monolithic” mode) — right-sized for homelab log volume, storing chunks on a 20Gi NFS-backed PVC rather than requiring an S3-compatible backend.</li>
+<li><strong>Loki</strong>, deployment mode <code>SingleBinary</code> (the chart’s own term for what’s now generally called “Monolithic” mode) — right-sized for homelab log volume, storing chunks on a 20Gi NFS-backed PVC (see <a href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage</a>) rather than requiring an S3-compatible backend.</li>
 <li><strong>Grafana Alloy</strong>, a DaemonSet on every node (including control planes — see “Talos control-plane taint” below) shipping every pod’s container logs into Loki, labeled by namespace/pod/container. The current, maintained log-shipping agent — Promtail is deprecated upstream.</li>
 </ul>
 <h2 id="alerting-whats-covered-and-where-it-goes"><a class="header" href="#alerting-whats-covered-and-where-it-goes">Alerting: what’s covered, and where it goes</a></h2>
@@ -241,6 +241,63 @@ kubectl get crd prometheuses.monitoring.coreos.com -o jsonpath='{.metadata.annot
 <p><code>--force-conflicts</code> is needed because Helm and <code>kubectl</code> share field ownership of the CRDs. The printed version must equal the operator version the chart ships (<code>helm show chart</code> → <code>appVersion</code>).</p>
 <h3 id="lokis-open-source-chart-moved-to-grafana-community"><a class="header" href="#lokis-open-source-chart-moved-to-grafana-community">Loki’s open-source chart moved to <code>grafana-community</code></a></h3>
 <p>Since March 2026 the <code>grafana/loki</code> chart (versions 7.x) in <code>https://grafana.github.io/helm-charts</code> is maintained for Grafana Enterprise Logs only, and its default image tag stays at an old Loki version (7.7.0 still pins <code>grafana/loki:3.6.11</code> while its <code>appVersion</code> says 3.6.20). The open-source chart continues at <code>https://grafana-community.github.io/helm-charts</code> (forked from 6.55.0, so its major numbers are far ahead), which is where <code>helm_release.loki</code> pulls from. Its majors are frequent and each carries upgrade notes in the chart README, so read them before moving <code>chart_versions.loki</code> across a major.</p>
+<h2 id="storage-why-prometheus-and-loki-stay-on-nfs"><a class="header" href="#storage-why-prometheus-and-loki-stay-on-nfs">Storage: why Prometheus and Loki stay on NFS</a></h2>
+<p>Prometheus’s upstream documentation says its TSDB does not support NFS, and Prometheus, Loki and Grafana all use the default <code>nfs-prod</code> StorageClass. Ceph RBD (<code>ceph-rbd-prod</code>) was evaluated as the alternative on 2026-12-29 and <strong>rejected: Prometheus and Loki stay on NFS.</strong> No Tofu change was made. The numbers below come from Prometheus itself and Loki, over the 15 days it holds (2026-12-14 to 2026-12-29, all times UTC).</p>
+<h3 id="evidence"><a class="header" href="#evidence">Evidence</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Signal</th><th>NFS (<code>nfs-prod</code>, TrueNAS)</th><th>Ceph RBD (<code>ceph-rbd-prod</code>)</th></tr>
+</thead>
+<tbody>
+<tr><td>Stalls that hurt Prometheus</td><td>3 in 15 days (12-16 13:14, 12-27 08:39, 12-28 22:49), each a gap of 153 to 187 s in every scrape target; 12-28 had a second 83 s gap after the restart. About 9.8 minutes of missing samples in total, 0.045% of the window</td><td>Not measured on Prometheus. Device-level stalls (I/O in flight, zero completions for at least 1 minute) on the workers: 137 episodes across the three workers, 100 of them 3 minutes or longer, longest 25 minutes; about 9 a day since 12-21</td></tr>
+<tr><td>Time stalled</td><td>About 0.05%</td><td>Per worker over 15 days: <code>k8s-node-00</code> 473 min (2.2%), <code>k8s-node-01</code> 98 min (0.46%), <code>k8s-node-02</code> 72 min (0.34%). Average about 1%, which is roughly 20 times the NFS figure and 50 times it on <code>k8s-node-00</code>, where Prometheus runs today</td></tr>
+<tr><td>Restarts</td><td>3 in-place restarts of the <code>prometheus</code> container in 15 days (12-16, 12-27, 12-28), each right after one of the gaps above and all under the operator’s default 3 s probe, so consistent with liveness kills; the termination reason is gone with the replaced pod. None since the 5-minute probe window of 4e3bf4a went live (pod started 12-28 23:42)</td><td>Not applicable; the rule in <code>CLAUDE.md</code> would need a probe window of at least 30 minutes, longer than the longest observed stall (25 minutes)</td></tr>
+<tr><td>Corruption</td><td><code>prometheus_tsdb_wal_corruptions_total</code>, <code>compactions_failed_total</code>, <code>head_truncations_failed_total</code>, <code>checkpoint_creations_failed_total</code>, <code>reloads_failures_total</code>: all 0 over 15 days</td><td>Not applicable</td></tr>
+<tr><td>TSDB speed</td><td>WAL fsync mean 74 ms (worst 5-minute mean 0.40 s); compaction mean 7.6 s, p99 31 s, 258 of 259 compactions under 32 s; head GC mean 55 ms; WAL replay after a restart at most 36 s</td><td>Not measured</td></tr>
+<tr><td>Loki</td><td>3 episodes of <code>POST /loki/api/v1/push</code> 500s with 5 s <code>DeadlineExceeded</code> at 12-16 13:15 to 13:20, 12-27 08:40 to 08:45 and 12-28 22:50 to 22:55, the same minutes as the Prometheus gaps; no Loki or Grafana container restarts in 15 days</td><td>Not measured</td></tr>
+</tbody>
+</table>
+</div>
+<p>How the evidence reads:</p>
+<ul>
+<li><strong>The NFS stalls are shared, not node-local.</strong> On 12-27 and 12-28 Prometheus ran on <code>k8s-node-00</code> and Loki on <code>k8s-node-02</code>, yet both stalled in the same minutes. Nothing else visible failed: a search of every namespace’s logs for timeout and stale-handle messages in those windows is dominated by <code>loki-0</code> and its canaries (20 or more matching lines each; every other pod 8 or fewer). The cause is on the TrueNAS side or the path to it, and it is rare.</li>
+<li><strong>None of the three coincided with an RBD stall.</strong> No RBD episode overlapped any of the three NFS events by -5 to +15 minutes, so the two failure modes are independent.</li>
+<li><strong>The stalls are short against the probe, long against the old probe.</strong> Each event is around 3 to 5 minutes, which is why the default probe restarted Prometheus three times and the 5-minute window from 4e3bf4a should usually ride them out. Each kill costs a restart, a WAL replay of at most 36 s, and a short scrape gap; no data was lost beyond that.</li>
+<li><strong>RBD stalls are more frequent and longer.</strong> Prometheus is also the component that raises <code>RBDDeviceIOStalled</code>, so a stall that blocks it blinds the alert that would report it. <code>RBDDeviceIOStalled</code> (15-minute rule) has never fired in the window; its pending state reached 8 device series after the rule was added.</li>
+<li><strong>Loki would lose logs.</strong> Alloy’s default push retries give up after roughly 8 to 9 minutes of backoff [INFERENCE: chart defaults not re-checked], and device-level RBD stalls of 10 minutes or more happened 33 times in 15 days. On NFS, Alloy retried through every stall and no stall-related drops show in its logs; the steady <code>no retries left, dropping data</code> lines until 12-19 (about 175 an hour, none since) are rejected out-of-order entries from ceph-csi, not storage.</li>
+<li><strong>The upstream “no NFS” rule is not showing up as a problem here.</strong> There are no WAL corruptions or failed compactions, and the TSDB is small (150,000 head series, 11.3 GB in total: 10.7 GB blocks, 0.46 GB WAL, 0.11 GB head chunks).</li>
+<li><strong>Not measured, so not claimed.</strong> How Prometheus would behave on a stalled RBD volume was not tested; the RBD column is the stall frequency of the devices, an upper bound on exposure, since a stalled <code>write()</code> to the page cache does not always block. The <code>node_nfs_*</code> metrics only have about 9 hours of history, so NFS retransmissions give no signal.</li>
+</ul>
+<h3 id="decision"><a class="header" href="#decision">Decision</a></h3>
+<ul>
+<li><strong>Prometheus stays on <code>nfs-prod</code>.</strong> Moving it would trade about 3 short stalls per 15 days for several multi-minute stalls a day, to satisfy an upstream recommendation whose failure mode (corruption) has not been observed. The 5-minute probe window already covers the NFS stalls seen.</li>
+<li><strong>Loki stays on <code>nfs-prod</code></strong> (and Grafana, 2Gi, which has not restarted).</li>
+<li><strong>No <code>retentionSize</code> and no PVC resize.</strong> On NFS the PVC size is not enforced: <code>kubelet_volume_stats_*</code> for all three monitoring PVCs reports the whole TrueNAS dataset (about 1.41 TB, 962 GB used), so the 20Gi is nominal and <code>KubePersistentVolumeFillingUp</code> on these PVCs tracks the NAS, not Prometheus. Actual use is 11.3 GB for 15 days of retention; watch NAS capacity rather than this PVC.</li>
+<li><strong>Velero:</strong> metrics and logs need no <code>backup.velero.io/backup-volumes</code> annotation even on a Ceph volume: history is not disaster-recovery-critical (see “Restoring into a fresh cluster” below), so a Ceph-backed Prometheus would be a deliberate exception to the standing annotation rule.</li>
+</ul>
+<h3 id="revisit-when"><a class="header" href="#revisit-when">Revisit when</a></h3>
+<ul>
+<li>A Prometheus or Loki restart or gap appears that is not explained by a node reboot, or any WAL corruption or failed compaction counter moves.</li>
+<li>NFS stalls exceed the 5-minute probe window.</li>
+<li>RBD stalls stop being a daily event (the cause is in #165).</li>
+</ul>
+<p>Re-run these against Prometheus (<code>kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090</code>):</p>
+<pre><code class="language-promql">changes(process_start_time_seconds{job="kube-prometheus-stack-prometheus",container="prometheus"}[15d])
+increase(prometheus_tsdb_wal_corruptions_total[15d]) + increase(prometheus_tsdb_compactions_failed_total[15d])
+histogram_quantile(0.99, sum by (le) (rate(prometheus_tsdb_compaction_duration_seconds_bucket[15d])))
+prometheus_tsdb_storage_blocks_bytes + prometheus_tsdb_wal_storage_size_bytes + prometheus_tsdb_head_chunks_storage_size_bytes
+</code></pre>
+<p>For scrape gaps, fetch <code>up{job="kube-prometheus-stack-prometheus"}[15d]</code> and look for neighbouring samples more than 75 s apart. For Loki, query its own logs in Grafana: <code>{namespace="monitoring",pod="loki-0"} |= "POST /loki/api/v1/push" |= "(500)"</code>.</p>
+<h3 id="if-the-decision-is-ever-reversed-not-exercised"><a class="header" href="#if-the-decision-is-ever-reversed-not-exercised">If the decision is ever reversed (not exercised)</a></h3>
+<p>The Prometheus Operator cannot change a <code>volumeClaimTemplate</code> in place, and an existing PVC of the same name is reused whatever StorageClass the template names (see <a href="../guides/migrate-storage-to-ceph.html">Migrate Storage to Ceph</a>), so a move is a manual cutover plus one <code>observability</code> apply:</p>
+<ol>
+<li>Add a <code>ceph_storage_class_name</code> variable to <code>tofu/modules/observability</code>, wired from <code>core-addons</code>’ <code>ceph_rbd_storage_class_name</code> output the way <code>keycloak-infra</code> and <code>backup</code> receive it, and use it in <code>storageSpec</code>. Set <code>retentionSize</code> to about 80% of the new PVC, and raise the Prometheus liveness window to at least 30 minutes (<code>failureThreshold = 180</code> at <code>periodSeconds = 10</code>) per the Ceph rule in <code>CLAUDE.md</code>.</li>
+<li>Set the old PV’s reclaim policy to <code>Retain</code>, scale Prometheus to 0 with <code>kubectl -n monitoring patch prometheus kube-prometheus-stack-prometheus --type merge -p '{"spec":{"replicas":0}}'</code> (a clean shutdown leaves the WAL intact), and delete the old PVC.</li>
+<li>Create a PVC with the exact StatefulSet name (<code>prometheus-kube-prometheus-stack-prometheus-db-prometheus-kube-prometheus-stack-prometheus-0</code>) on the Ceph class, and copy the retained volume’s contents into it with a temporary pod running as uid 1000 with <code>fsGroup</code> 2000 (the Prometheus pod’s own security context). Skipping the copy loses the history; a restore of metrics and logs from backup is not possible, since neither is backed up.</li>
+<li>Run <code>terragrunt apply</code> in <code>tofu/live/prod/observability</code>. The plan should show only <code>helm_release.kube_prometheus_stack</code> updating in place (<code>storageClassName</code>, <code>retentionSize</code>, probe values); the operator then recreates the StatefulSet and binds the pre-created PVC.</li>
+<li>Rollback: revert the change, apply, scale back as above onto a new NFS PVC, and copy the data back from the Retained PV, which is why step 2 sets <code>Retain</code> and the old PV should be deleted only after a week of clean running.</li>
+</ol>
 <h2 id="verifying-its-actually-working"><a class="header" href="#verifying-its-actually-working">Verifying it’s actually working</a></h2>
 <pre><code class="language-bash">kubectl -n monitoring get pods
 </code></pre>

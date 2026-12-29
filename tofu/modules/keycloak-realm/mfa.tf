@@ -1,17 +1,22 @@
 # --- Second factor for the homelab realm (#186) ------------------------------
 # Passkeys are the first-factor-plus: a passkey sign-in already proves
-# possession and user verification, so the default browser flow's
-# "Condition - credential" skips 2FA after one. Everyone who signs in with a
-# password must also present a TOTP code. A user who has not enrolled yet is
-# walked through TOTP setup at that login (a REQUIRED OTP Form triggers the
-# CONFIGURE_TOTP required action; ALTERNATIVE executions do not, they fail the
-# login with an AuthenticationFlowException — found in a local rehearsal).
+# possession and user verification, so "Condition - credential" skips 2FA after
+# one. Everyone who signs in with a password must also prove a second factor,
+# and the password alone must never be enough to add one:
+#   - has a TOTP credential: OTP form (a user with both factors is asked for TOTP);
+#   - else has a passkey: the passwordless WebAuthn authenticator as second step;
+#   - else has neither: a REQUIRED OTP form, which triggers the CONFIGURE_TOTP
+#     required action (ALTERNATIVE executions do not, they fail the login with an
+#     AuthenticationFlowException — found in a local rehearsal).
+# An OTP form that is reachable by a user who already holds a passkey would let
+# the password enroll a new authenticator, so the enrollment step only runs when
+# neither earlier step did ("Condition - sub-flow executed").
 #
 # Rollout is staged by one role, not by editing the flow:
 #   mfa_enforce_all = false: users holding realm role "mfa-required" (the
 #     platform-admins group carries it) must use a second factor.
 #   mfa_enforce_all = true: everyone must, except holders of "mfa-exempt".
-# Users outside the enforced set who enrolled anyway are still prompted, once.
+# Users outside the enforced set who enrolled TOTP anyway are still prompted.
 #
 # Lost-factor recovery: sign in with a passkey, or reset the user's
 # credentials from the Keycloak admin console (master realm admin, LAN only).
@@ -112,12 +117,127 @@ resource "keycloak_authentication_execution_config" "mfa_enforced_passkey" {
   config       = { credentials = "webauthn-passwordless" }
 }
 
-resource "keycloak_authentication_execution" "mfa_enforced_otp" {
+# Second step 1: TOTP, for users who have one.
+resource "keycloak_authentication_subflow" "mfa_enforced_totp" {
   realm_id          = keycloak_realm.homelab.id
   parent_flow_alias = keycloak_authentication_subflow.mfa_enforced.alias
+  alias             = "browser-mfa enforced totp"
+  provider_id       = "basic-flow"
+  requirement       = "CONDITIONAL"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_passkey]
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_totp_configured" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_totp.alias
+  authenticator     = "conditional-user-configured"
+  requirement       = "REQUIRED"
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_totp_otp" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_totp.alias
   authenticator     = "auth-otp-form"
   requirement       = "REQUIRED"
-  depends_on        = [keycloak_authentication_execution.mfa_enforced_passkey]
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_totp_configured]
+}
+
+# Second step 2: the passkey itself, for users who have one but no TOTP.
+resource "keycloak_authentication_subflow" "mfa_enforced_passkey_step" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced.alias
+  alias             = "browser-mfa enforced passkey"
+  provider_id       = "basic-flow"
+  requirement       = "CONDITIONAL"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_totp_otp]
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_passkey_step_configured" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_passkey_step.alias
+  authenticator     = "conditional-user-configured"
+  requirement       = "REQUIRED"
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_passkey_step_no_totp" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_passkey_step.alias
+  authenticator     = "conditional-sub-flow-executed"
+  requirement       = "REQUIRED"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_passkey_step_configured]
+}
+
+resource "keycloak_authentication_execution_config" "mfa_enforced_passkey_step_no_totp" {
+  realm_id     = keycloak_realm.homelab.id
+  execution_id = keycloak_authentication_execution.mfa_enforced_passkey_step_no_totp.id
+  alias        = "mfa-enforced-no-totp-step"
+  config = {
+    flow_to_check = keycloak_authentication_subflow.mfa_enforced_totp.alias
+    check_result  = "not-executed"
+  }
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_passkey_step_webauthn" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_passkey_step.alias
+  authenticator     = "webauthn-authenticator-passwordless"
+  requirement       = "REQUIRED"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_passkey_step_no_totp]
+}
+
+# Second step 3: enrollment, only for users who have neither factor. The
+# REQUIRED OTP form is what triggers CONFIGURE_TOTP. It must not run for a user
+# who holds a passkey, or the password alone could enroll a new authenticator.
+resource "keycloak_authentication_subflow" "mfa_enforced_enroll" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced.alias
+  alias             = "browser-mfa enforced enroll"
+  provider_id       = "basic-flow"
+  requirement       = "CONDITIONAL"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_passkey_step_webauthn]
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_enroll_no_totp" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_enroll.alias
+  authenticator     = "conditional-sub-flow-executed"
+  requirement       = "REQUIRED"
+}
+
+resource "keycloak_authentication_execution_config" "mfa_enforced_enroll_no_totp" {
+  realm_id     = keycloak_realm.homelab.id
+  execution_id = keycloak_authentication_execution.mfa_enforced_enroll_no_totp.id
+  alias        = "mfa-enforced-enroll-no-totp-step"
+  config = {
+    flow_to_check = keycloak_authentication_subflow.mfa_enforced_totp.alias
+    check_result  = "not-executed"
+  }
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_enroll_no_passkey" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_enroll.alias
+  authenticator     = "conditional-sub-flow-executed"
+  requirement       = "REQUIRED"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_enroll_no_totp]
+}
+
+resource "keycloak_authentication_execution_config" "mfa_enforced_enroll_no_passkey" {
+  realm_id     = keycloak_realm.homelab.id
+  execution_id = keycloak_authentication_execution.mfa_enforced_enroll_no_passkey.id
+  alias        = "mfa-enforced-enroll-no-passkey-step"
+  config = {
+    flow_to_check = keycloak_authentication_subflow.mfa_enforced_passkey_step.alias
+    check_result  = "not-executed"
+  }
+}
+
+resource "keycloak_authentication_execution" "mfa_enforced_enroll_otp" {
+  realm_id          = keycloak_realm.homelab.id
+  parent_flow_alias = keycloak_authentication_subflow.mfa_enforced_enroll.alias
+  authenticator     = "auth-otp-form"
+  requirement       = "REQUIRED"
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_enroll_no_passkey]
 }
 
 # Voluntary second factor for everyone outside the enforced set: prompted only
@@ -128,7 +248,7 @@ resource "keycloak_authentication_subflow" "mfa_optional" {
   alias             = "browser-mfa optional"
   provider_id       = "basic-flow"
   requirement       = "CONDITIONAL"
-  depends_on        = [keycloak_authentication_execution.mfa_enforced_otp]
+  depends_on        = [keycloak_authentication_execution.mfa_enforced_enroll_otp]
 }
 
 resource "keycloak_authentication_execution" "mfa_optional_role" {
@@ -196,6 +316,9 @@ resource "keycloak_authentication_bindings" "homelab" {
     keycloak_authentication_execution.mfa_optional_otp,
     keycloak_authentication_execution_config.mfa_enforced_role,
     keycloak_authentication_execution_config.mfa_enforced_passkey,
+    keycloak_authentication_execution_config.mfa_enforced_passkey_step_no_totp,
+    keycloak_authentication_execution_config.mfa_enforced_enroll_no_totp,
+    keycloak_authentication_execution_config.mfa_enforced_enroll_no_passkey,
     keycloak_authentication_execution_config.mfa_optional_role,
     keycloak_authentication_execution_config.mfa_optional_passkey,
     keycloak_group_roles.platform_admins_immich_admin,

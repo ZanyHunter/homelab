@@ -5,14 +5,16 @@ Keycloak's `homelab` realm asks for a second factor when someone signs in with a
 - **A passkey** (WebAuthn: a phone, a laptop's Touch ID/Windows Hello, a security key, or a password manager that stores passkeys). Signing in with a passkey skips the password and any further prompt; it already proves possession plus a PIN or biometric.
 - **A TOTP code** from an authenticator app, asked after the password when no passkey was used.
 
+After a password sign-in an enforced account is asked for its TOTP code if it has one, otherwise for its passkey, and only an account with neither is walked through TOTP setup. The password alone never lets an account add a factor.
+
 Who must use one is staged by Tofu (`mfa_enforce_all` in `tofu/live/prod/env.hcl`):
 
 | `keycloak_mfa_enforce_all` | Must use a second factor |
 |---|---|
-| `false` (initial) | Members of `platform-admins` (the group carries the `mfa-required` realm role). Anyone else who enrolled voluntarily is still prompted. |
+| `false` (initial) | Members of `platform-admins` (the group carries the `mfa-required` realm role). Anyone else who enrolled an authenticator app is still prompted. |
 | `true` | Every user, except holders of the `mfa-exempt` realm role (break-glass or non-human accounts only). |
 
-An account that has not enrolled yet is walked through TOTP setup at its next password sign-in; it cannot skip it.
+An account that has not enrolled anything yet is walked through TOTP setup at its next password sign-in; it cannot skip it.
 
 ## Enroll before it is enforced
 
@@ -27,11 +29,11 @@ Do this first so no one meets the prompt for the first time mid-task. Open the a
 {{#endtab }}
 {{#endtabs }}
 
-1. **Signing in** → **Authenticator application** → *Set up*. Scan the QR code with an authenticator app and enter a code. Do this first.
+1. **Signing in** → **Authenticator application** → *Set up*. Scan the QR code with an authenticator app and enter a code.
 2. **Signing in** → **Passkey** → *Set up a passkey*. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).
 3. Sign out and back in once to check it works.
 
-> **Enroll the authenticator app before any passkey.** The flow only checks that an authenticator app is enrolled, not a passkey. An enforced account with a passkey but no authenticator app can sign in with the password alone and enroll a new authenticator app, so the passkey adds nothing there. Never leave an enforced account with a passkey only.
+Either order works, and one factor is enough to be let in. An account with a passkey but no authenticator app is asked for the passkey after its password, so a stolen password cannot enroll a new authenticator app. An account with an authenticator app is asked for the code even if it also has a passkey; the passkey sign-in button skips the code.
 
 The passkey is bound to the Keycloak hostname (`keycloak.thepugh.family`). If that hostname ever changes, passkeys stop working and everyone falls back to TOTP.
 
@@ -55,8 +57,13 @@ To undo, set it back to `false` and apply again.
 
 `tofu/modules/keycloak-realm/mfa.tf` binds a custom browser flow, `browser-mfa`, in place of the built-in one. After the username and password form it has two conditional sub-flows:
 
-1. **enforced**: applies to users in scope (see the table) who did not sign in with a passkey. It contains a *required* OTP form, which is what forces enrollment. An *alternative* OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.
-2. **optional**: applies to everyone else and prompts only if they enrolled a factor, as Keycloak's own flow does.
+1. **enforced**: applies to users in scope (see the table) who did not sign in with a passkey. It has three conditional steps, run in order, and the later ones only run if the earlier ones did not:
+   1. the user has a TOTP credential: the OTP form;
+   2. otherwise the user has a passkey: the passwordless WebAuthn authenticator as the second step;
+   3. otherwise the user has neither: a *required* OTP form, which is what forces TOTP enrollment. An *alternative* OTP or WebAuthn step would instead fail the login for a user with nothing enrolled.
+
+   Step 3 is guarded by "Condition - sub-flow executed" on steps 1 and 2. Without that guard, a user holding only a passkey would reach the required OTP form and could enroll a new authenticator app with the password alone.
+2. **optional**: applies to everyone else and prompts only if they enrolled a factor, as Keycloak's own flow does. It checks for a TOTP credential or a two-factor WebAuthn credential, not for a passkey, so someone outside the enforced set with only a passkey signs in with the password alone until they are enforced.
 
 Recovery codes are not in the flow: they would need an alternative execution next to the OTP form, which does not enroll. Use a second passkey as the spare factor instead.
 

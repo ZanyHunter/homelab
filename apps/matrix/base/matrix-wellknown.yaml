@@ -1,7 +1,7 @@
 # Serves /.well-known/matrix/client at the bare apex hostname (#57) — the
 # first thing this repo hosts at domain_name itself rather than a
 # subdomain, required by Matrix's apex-based server_name identity so any
-# client just given "thepugh.family"/"dev.thepugh.family" can discover the
+# client just given "thepugh.family" can discover the
 # real API endpoint (matrix.<domain_name>). nginxinc/nginx-unprivileged
 # rather than plain nginx:alpine specifically so this runs non-root on 8080
 # with no arbitrary-uid workaround needed — the image is purpose-built for
@@ -167,11 +167,9 @@ spec:
       targetPort: 8080
 ---
 # Bound to the bare domain_name itself, not a subdomain — see the comment
-# at the top of this file. Reachable on LAN/VPN in both environments;
-# publicly reachable only in prod, gated by core-addons'
-# public_matrix_wellknown (env.hcl) — structurally never satisfiable for
-# dev, whose domain_name isn't the real apex. See
-# docs/src/explanation/matrix.md.
+# at the top of this file. Reachable on LAN/VPN; publicly reachable when
+# core-addons' public_matrix_wellknown (env.hcl) is set, which needs a
+# domain_name that is the real apex. See docs/src/explanation/matrix.md.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

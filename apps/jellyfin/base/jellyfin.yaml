@@ -24,8 +24,7 @@
 #     choice. Bump it if live transcoding sessions turn out to need more.
 #   - /media (jellyfin-media, static NFS PV, media-pv.yaml): the real
 #     library, mounted read-only. See that file for why this is a static PV
-#     shared byte-for-byte across both dev and prod rather than a normal
-#     per-environment dynamically-provisioned PVC.
+#     rather than a normal per-environment dynamically-provisioned PVC.
 #
 # No env-based OIDC config: Jellyfin has no native OIDC support, and the
 # Buco7854/jellyfin-plugin-sso plugin installed to add it is entirely

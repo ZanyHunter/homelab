@@ -13,7 +13,7 @@
 # transcodes though: emptyDir would be backed by the node's own root disk
 # (20GB total), far too small next to a 50GB+ UHD source file mid-transcode,
 # so this gets its own dynamically-provisioned NFS-backed PVC instead (the
-# general-purpose nfs-dev/nfs-prod StorageClass, not a static PV -- there's
+# general-purpose nfs-prod StorageClass, not a static PV -- there's
 # no pre-existing directory to point at, just scratch space).
 #
 # Starter flow (configured by hand via Tdarr's own UI/plugin marketplace

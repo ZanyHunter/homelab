@@ -10,13 +10,11 @@
 #
 # All twelve sync/reindex steps are initContainers, plus one trivial
 # no-op main container (Kubernetes Jobs require at least one) -- this
-# base lists every tracked series; overlays/<env>/kustomization.yaml
-# removes the pairs an environment doesn't want to carry (dev, e.g.,
-# tracks only Wikiquote/Wikivoyage long-term -- prod carries the full
-# bundle). Keeping the "real" work entirely in initContainers, with a
-# fixed, always-present main container, means every environment can
-# subtract series via a plain Kustomize patch without also having to
-# pick a different "last" series to promote into containers: each time.
+# base lists every tracked series, and an overlay can remove the pairs
+# an environment doesn't want to carry via a plain Kustomize patch.
+# Keeping the "real" work entirely in initContainers, with a fixed,
+# always-present main container, means subtracting series never requires
+# picking a different "last" series to promote into containers: each time.
 #
 # Only the sync-one steps (curlimages/curl) carry real internet egress to
 # kiwix's mirror network; the always-on kiwix-serve Deployment never gets

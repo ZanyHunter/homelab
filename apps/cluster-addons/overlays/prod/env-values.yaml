@@ -1,14 +1,13 @@
 # The per-environment values this directory's base/ manifests reference as
 # __LB_POOL_RANGE_1__/__LB_POOL_RANGE_2__ tokens — see
 # docs/src/explanation/gitops-app-of-apps.md for the base/overlays pattern.
-# Prod took over 192.168.160.0/27 (VLAN 1601, the range dev used to occupy)
-# as part of the dev/prod VLAN reorg — gateway/VIP/nodes occupy .1-.8.
+# Prod owns 192.168.160.0/27 (VLAN 1601) — gateway/VIP/nodes occupy .1-.8.
 # ingress_ip (.9, env.hcl) must itself fall inside one of these ranges (not
 # just past the reserved block) since core-addons pins ingress-nginx's
 # Service to it via the metallb.universe.tf/loadBalancerIPs annotation, and
 # MetalLB only assigns addresses that are actually inside a configured
-# pool — found live on dev as a real stuck-<pending> LoadBalancer Service
-# when its equivalent range started one address past its own ingress_ip.
+# pool — found live as a real stuck-<pending> LoadBalancer Service when a
+# range started one address past its own ingress_ip.
 apiVersion: v1
 kind: ConfigMap
 metadata:

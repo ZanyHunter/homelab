@@ -1,6 +1,6 @@
 # Document storage (originals, thumbnails, search index, consume-folder
 # drop point) — bulk files, no locking-sensitivity like the database has, so
-# NFS (nfs-dev) rather than the Ceph-backed StorageClass. Same split as
+# NFS (nfs-prod) rather than the Ceph-backed StorageClass. Same split as
 # Immich's media-vs-database reasoning
 # (docs/src/explanation/ceph-backed-storage.md,
 # docs/src/explanation/immich.md). One PVC, three subPath

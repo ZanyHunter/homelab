@@ -5,8 +5,7 @@
 # Ceph-backed component at all (#53).
 #
 # pvc-size is 320Gi: prod carries the full ZIM bundle
-# updater-cronjob.yaml downloads (unlike dev, which patches the CronJob
-# down to a much smaller series subset -- see dev's env-values.yaml).
+# updater-cronjob.yaml downloads.
 apiVersion: v1
 kind: ConfigMap
 metadata:

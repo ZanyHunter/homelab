@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -182,14 +181,14 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="terragrunt-units-and-multi-environment-layout"><a class="header" href="#terragrunt-units-and-multi-environment-layout">Terragrunt Units and Multi-Environment Layout</a></h1>
-<p><code>tofu/</code> used to be one flat root module — one state file, one environment (“dev”), no way to stand up a second cluster without clobbering the first. It’s now seven independently-applied <a href="https://terragrunt.gruntwork.io/">Terragrunt</a> units, each its own Tofu root module, wired together by <code>dependency</code> blocks that read a prior unit’s <em>already-applied</em> outputs. See <a href="../reference/repository-layout.html">Repository Layout</a> for the exact directory tree.</p>
+<p><code>tofu/</code> used to be one flat root module — one state file, one environment, no way to stand up a second cluster without clobbering the first. It’s now seven independently-applied <a href="https://terragrunt.gruntwork.io/">Terragrunt</a> units, each its own Tofu root module, wired together by <code>dependency</code> blocks that read a prior unit’s <em>already-applied</em> outputs. See <a href="../reference/repository-layout.html">Repository Layout</a> for the exact directory tree.</p>
 <hr>
 <p>Dependency graph: <code>network</code> → <code>talos-cluster</code> → <code>core-addons</code> → {<code>backup</code>, <code>keycloak-infra</code>, <code>observability</code>} → <code>keycloak-realm</code>.</p>
 <h2 id="why-units-not-one-module"><a class="header" href="#why-units-not-one-module">Why units, not one module</a></h2>
 <p>Two concrete problems this solves:</p>
 <ol>
 <li><strong>The Keycloak two-phase bootstrap.</strong> The <code>keycloak</code> provider authenticates with an admin password generated in the same apply — a value that’s unknown on a from-empty-state plan, which the old flat module couldn’t resolve without a manual <code>tofu apply -target=time_sleep.wait_for_keycloak</code> first. Splitting <code>keycloak-infra</code> (creates the password) from <code>keycloak-realm</code> (uses it) into separate units fixes this structurally: <code>keycloak-realm</code>’s <code>dependency</code> block on <code>keycloak-infra</code> sets <code>mock_outputs_allowed_terraform_commands = ["init", "validate", "plan"]</code> — <strong>not</strong> <code>"apply"</code> — so <code>terragrunt run --all apply</code> refuses to synthesize a fake password at apply time. It blocks until <code>keycloak-infra</code> has genuinely finished applying and produced a real, known password, then generates the <code>keycloak</code> provider block with that literal value. No targeting, no bootstrap incantation to remember.</li>
-<li><strong>Real dev/prod separation.</strong> Each environment under <code>tofu/live/</code> is just another directory of the same seven units, with its own <code>env.hcl</code> and its own generated state paths (see <a href="./remote-state.html">Remote Tofu State</a>) — nothing shared, nothing to clobber.</li>
+<li><strong>Real per-environment separation.</strong> Each environment under <code>tofu/live/</code> is just another directory of the same seven units, with its own <code>env.hcl</code> and its own generated state paths (see <a href="./remote-state.html">Remote Tofu State</a>) — nothing shared, nothing to clobber.</li>
 </ol>
 <h2 id="how-units-talk-to-each-other"><a class="header" href="#how-units-talk-to-each-other">How units talk to each other</a></h2>
 <ul>
@@ -200,16 +199,16 @@
 </ul>
 <p>For the exact commands to run everything, or to bring up a new environment, see the <a href="../guides/deploy-from-scratch.html">Deploy From Scratch</a> and <a href="../guides/stand-up-a-new-environment.html">Stand Up a New Environment</a> guides.</p>
 <h2 id="cautions-learned-from-testing-this-live"><a class="header" href="#cautions-learned-from-testing-this-live">Cautions learned from testing this live</a></h2>
-<p>Terragrunt’s <code>dependency</code> blocks make a from-scratch <code>run --all apply</code> genuinely one command — verified with a real destroy-then-recreate of the entire dev environment, not just a read of the docs. Three real bugs were found and fixed in the process, all worth knowing about:</p>
+<p>Terragrunt’s <code>dependency</code> blocks make a from-scratch <code>run --all apply</code> genuinely one command — verified with a real destroy-then-recreate of an entire environment (the former dev cluster), not just a read of the docs. Three real bugs were found and fixed in the process, all worth knowing about:</p>
 <ul>
 <li><strong><code>helm_release.ingress_nginx</code> needed <code>wait = false</code></strong> (<code>tofu/modules/core-addons/main.tf</code>). Helm’s default wait behavior blocks until this LoadBalancer Service gets an external IP — which on a from-scratch bootstrap it never does in time, since MetalLB’s <code>IPAddressPool</code> is GitOps-managed and can’t exist until ArgoCD (which itself depends on ingress-nginx) has synced. A genuine bootstrap-ordering circularity that never surfaced before, because every prior apply was incremental against an already-assigned IP.</li>
 <li><strong><code>mock_outputs_allowed_terraform_commands</code> needed <code>"destroy"</code>, not just <code>"init", "validate", "plan"</code></strong> (every <code>terragrunt.hcl</code> with a <code>dependency</code> block). Without it, any command against a downstream unit hard-fails with <code>Unknown variable: dependency</code> the moment its upstream has no real outputs — either never applied, or already destroyed — which meant <code>run --all destroy</code> couldn’t clean up a stack that a failed apply had left partially applied. Safe to add: a unit with nothing real to destroy never invokes its provider regardless of whether the mocked value is real, and reverse-DAG ordering means a unit that <em>does</em> have something real to destroy always still has its upstream intact. <code>"apply"</code> is still deliberately excluded — the property that matters (<code>keycloak-realm</code>’s <code>keycloak</code> provider always uses a real, known admin password, never a mock) is unaffected.</li>
 <li><strong>oauth2-proxy’s Ingress needed <code>nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"</code></strong> (<code>tofu/modules/keycloak-realm/main.tf</code>). A real scripted login through Keycloak consistently 502’d on <code>/oauth2/callback</code> with <code>upstream sent too big header while reading response header from upstream</code> in the ingress-nginx logs — oauth2-proxy’s session cookie bundles Keycloak’s access/ID/refresh tokens, comfortably exceeding ingress-nginx’s default proxy buffer. This one predates the Terragrunt refactor (same architecture, same missing annotation, on the original flat module too) — it just hadn’t been hit before. Verified fixed with the full scripted login flow again, confirming a real 200 with <code>X-Auth-Request-User</code>/<code>-Email</code> present.</li>
 </ul>
 <p>Beyond those three, repeated back-to-back destroy/recreate cycles against the same physical Proxmox hardware (done deliberately, well beyond a single verification pass, to pressure-test the one-command claim under adverse conditions) surfaced real flakiness that current evidence points at environmental strain rather than a defect in this refactor: a transient DNS failure resolving <code>factory.talos.dev</code>, and Talos VMs that repeatedly failed to become network-reachable for several cycles in a row, even though Proxmox reported them created and the VLAN’s own gateway stayed reachable throughout — resolved by simply trying the apply again once the physical hardware had a chance to settle. A single destroy/recreate (not four in an hour) is the realistic operating pattern.</p>
-<p>Standing up prod for the first time (rather than just re-testing dev in isolation) surfaced a different class of bug: dev and prod had never actually <em>coexisted</em> against the same 3 physical Proxmox nodes before, so anything implicitly assuming there was only ever one environment went untested until then.</p>
+<p>Standing up prod for the first time (rather than just re-testing the dev environment in isolation) surfaced a different class of bug: the two environments had never actually <em>coexisted</em> against the same 3 physical Proxmox nodes before, so anything implicitly assuming there was only ever one environment went untested until then.</p>
 <ul>
-<li><strong><code>proxmox_virtual_environment_download_file.iso</code>’s filename was derived from the download URL</strong> (<code>tofu/modules/talos-cluster/main.tf</code>), and dev/prod share an identical Talos version and schematic, so the URL — and therefore the default filename (<code>nocloud-amd64.iso</code>) — was identical too. Prod’s first-ever apply hit <code>File already exists in the datastore, it was created outside of Terraform</code> on every shared Proxmox node, since that file already belonged to dev’s own Tofu state. Fixed with an explicit <code>file_name = "talos-${var.cluster.name}-nocloud-amd64.iso"</code>.</li>
+<li><strong><code>proxmox_virtual_environment_download_file.iso</code>’s filename was derived from the download URL</strong> (<code>tofu/modules/talos-cluster/main.tf</code>), and both environments shared an identical Talos version and schematic, so the URL — and therefore the default filename (<code>nocloud-amd64.iso</code>) — was identical too. Prod’s first-ever apply hit <code>File already exists in the datastore, it was created outside of Terraform</code> on every shared Proxmox node, since that file already belonged to the other environment’s own Tofu state. Fixed with an explicit <code>file_name = "talos-${var.cluster.name}-nocloud-amd64.iso"</code>.</li>
 <li><strong><code>ceph_rbd_client_key</code> in <code>secrets.enc.yaml</code> was a single flat value</strong>, silently correct only for whichever environment’s key happened to be stored there — see <a href="./ceph-backed-storage.html">Ceph-Backed Storage</a> for the fix (a per-environment map) and the <code>ceph-csi</code> provisioner-caching gotcha it surfaced alongside it.</li>
 <li><strong>A <code>kubernetes</code> provider “Unexpected Identity Change” error</strong> on <code>keycloak_postgres</code>’s <code>StatefulSet</code>, blocking every subsequent plan/apply against that unit. Root cause: the resource was created during an <em>earlier</em> apply that failed partway through (a <code>StatefulSet ... is not finished rolling out</code> timeout, itself caused by the PVC being stuck on the <code>ceph_rbd_client_key</code> bug above) — its provider-tracked identity metadata never got populated correctly as a result. <code>terragrunt state rm kubernetes_stateful_set_v1.keycloak_postgres</code> followed by <code>terragrunt import ... keycloak/keycloak-postgres</code> (the real resource was already correct; only Tofu’s own state needed re-syncing) resolved it. Worth knowing this class of error can recur any time an apply is interrupted partway through creating a resource under this provider/OpenTofu combo — not specific to Postgres or to Ceph.</li>
 </ul>
@@ -270,7 +269,6 @@
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

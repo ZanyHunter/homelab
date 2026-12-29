@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -203,21 +202,14 @@
 <p>An account that has not enrolled anything yet is walked through TOTP setup at its next password sign-in; it cannot skip it.</p>
 <h2 id="enroll-before-it-is-enforced"><a class="header" href="#enroll-before-it-is-enforced">Enroll before it is enforced</a></h2>
 <p>Do this first so no one meets the prompt for the first time mid-task. Open the account console:</p>
-<div class="mdbook-tabs-container" data-tabglobal="domain">
-<nav class="mdbook-tabs">
-<button class="mdbook-tab active" data-tabname="Production">Production</button>
-<button class="mdbook-tab" data-tabname="Development">Development</button>
-</nav>
-<div class="mdbook-tab-content" data-tabname="Production">
-<p><code>https://keycloak.thepugh.family/realms/homelab/account</code></p>
-</div>
-
-<div class="mdbook-tab-content hidden" data-tabname="Development">
-<p><code>https://keycloak.dev.thepugh.family/realms/homelab/account</code></p>
-</div>
-
-</div>
-
+<p>{{#tabs global=“domain” }}
+{{#tab name=“Production” }}
+<code>https://keycloak.thepugh.family/realms/homelab/account</code>
+{{#endtab }}
+{{#tab name=“Development” }}
+<code>https://keycloak.dev.thepugh.family/realms/homelab/account</code>
+{{#endtab }}
+{{#endtabs }}</p>
 <ol>
 <li><strong>Signing in</strong> → <strong>Authenticator application</strong> → <em>Set up</em>. Scan the QR code with an authenticator app and enter a code.</li>
 <li><strong>Signing in</strong> → <strong>Passkey</strong> → <em>Set up a passkey</em>. Register at least two (for example a phone and a laptop, or a security key kept elsewhere).</li>
@@ -309,7 +301,6 @@
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

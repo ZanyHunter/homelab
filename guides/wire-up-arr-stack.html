@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -215,8 +214,8 @@ curl -s -b /tmp/cookies.txt -H "Referer: http://localhost:8080" \
 '
 </code></pre>
 <ul>
-<li><code>&lt;POD_CIDR&gt;</code>: the cluster’s pod network (dev: <code>10.244.0.0/16</code> — get any cluster’s via <code>kubectl get nodes -o jsonpath='"'"'{range .items[*]}{.spec.podCIDR}{"\n"}{end}'"'"'</code> and take the common supernet). This is what lets qBittorrent trust <code>X-Forwarded-For</code> from ingress-nginx instead of seeing every request as coming from ingress-nginx’s own pod IP.</li>
-<li><code>&lt;ENV_NETWORK_CIDR&gt;</code>: that environment’s <code>network_cidr</code> from <code>env.hcl</code> (dev: <code>192.168.160.32/27</code>) — the real LAN/VPN subnet browser clients connect from.</li>
+<li><code>&lt;POD_CIDR&gt;</code>: the cluster’s pod network (<code>10.244.0.0/16</code> on this cluster — get any cluster’s via <code>kubectl get nodes -o jsonpath='"'"'{range .items[*]}{.spec.podCIDR}{"\n"}{end}'"'"'</code> and take the common supernet). This is what lets qBittorrent trust <code>X-Forwarded-For</code> from ingress-nginx instead of seeing every request as coming from ingress-nginx’s own pod IP.</li>
+<li><code>&lt;ENV_NETWORK_CIDR&gt;</code>: that environment’s <code>network_cidr</code> from <code>env.hcl</code> (prod: <code>192.168.160.0/27</code>) — the real LAN/VPN subnet browser clients connect from.</li>
 <li><code>bypass_auth_subnet_whitelist</code> needs <strong>both</strong> CIDRs, comma-separated — found live that <code>&lt;ENV_NETWORK_CIDR&gt;</code> alone never matched. Checking ingress-nginx’s own access log for a failed request showed its <code>$remote_addr</code> was already a pod-network address (<code>10.244.6.1</code>, not a real LAN IP) by the time it reached ingress-nginx — something upstream (most likely kube-proxy/MetalLB’s default SNAT behavior for <code>externalTrafficPolicy: Cluster</code>) masks the real client IP before ingress-nginx ever sees it, so that’s also what ends up in <code>X-Forwarded-For</code>. Include <code>&lt;POD_CIDR&gt;</code> in the whitelist too (not just the trusted-proxies-list field above) to match what’s actually observed.</li>
 <li><code>save_path</code>: qBittorrent’s own “default save path” preference — mounting the <code>arr-downloads</code> PVC at <code>/media/Downloads</code> doesn’t automatically tell qBittorrent to save there; this is a separate internal setting.</li>
 <li>Pick <code>&lt;NEW_PERMANENT_PASSWORD&gt;</code> yourself (e.g. <code>openssl rand -base64 24 | tr -d '=+/' | head -c 24</code>) — Sonarr/Radarr’s download-client login (step 4) needs a password that doesn’t rotate on every pod restart.</li>
@@ -252,7 +251,7 @@ curl -s -b /tmp/cookies.txt http://localhost:8080/api/v2/app/preferences
   }'
 </code></pre>
 <p>Same shape for Radarr on <code>http://localhost:17878/api/v3/downloadclient</code> with <code>&lt;RADARR_API_KEY&gt;</code>, <code>movieCategory: "radarr"</code>, <code>recentMoviePriority</code>/<code>olderMoviePriority</code> instead of the <code>tv*</code> field names.</p>
-<p><code>qbittorrent.arr-downloader.svc.cluster.local</code> is the in-cluster Service DNS name — identical in every environment regardless of dev/prod, since it resolves within whichever cluster <code>kubectl</code> is pointed at.</p>
+<p><code>qbittorrent.arr-downloader.svc.cluster.local</code> is the in-cluster Service DNS name — identical in every environment, since it resolves within whichever cluster <code>kubectl</code> is pointed at.</p>
 <p><strong>Verify it actually works, not just that it saved</strong> — force a fresh health check and confirm no <code>RemotePathMappingCheck</code>/connection errors:</p>
 <pre><code class="language-bash">curl -s -X POST http://localhost:18989/api/v3/command -H "X-Api-Key: &lt;SONARR_API_KEY&gt;" -H "Content-Type: application/json" --data '{"name":"CheckHealth"}'
 sleep 3
@@ -319,7 +318,7 @@ curl -s http://localhost:17878/api/v3/indexer -H "X-Api-Key: &lt;RADARR_API_KEY&
 <pre><code class="language-bash">curl -s "http://localhost:19696/api/v1/search?query=ubuntu&amp;type=search&amp;indexerIds=1&amp;indexerIds=2&amp;indexerIds=3&amp;indexerIds=4" \
   -H "X-Api-Key: &lt;PROWLARR_API_KEY&gt;" | python3 -c "import json,sys; print(len(json.load(sys.stdin)), 'results')"
 </code></pre>
-<p>Confirmed live on dev: 185 real results with real seeder counts across all configured indexers.</p>
+<p>Confirmed live (on the since-retired dev cluster): 185 real results with real seeder counts across all configured indexers.</p>
 <p>Not covered by this guide: an actual end-to-end grab (searching for a real show/movie in Sonarr/Radarr’s own UI, sending it to qBittorrent, and confirming the completed download gets hardlinked into <code>/media/Movies</code> or <code>/media/TV Shows</code>) — this exercises the same wiring set up here, just through each app’s own UI instead of its API.</p>
 
                     </main>
@@ -373,7 +372,6 @@ curl -s http://localhost:17878/api/v3/indexer -H "X-Api-Key: &lt;RADARR_API_KEY&
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

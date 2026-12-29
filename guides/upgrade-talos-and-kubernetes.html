@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -237,7 +236,7 @@
 <p>Apply the add-on PRs (<code>core-addons</code> stages) before the Kubernetes steps that need them, and stop at 1.35 if any of them is not in yet. Also bump the <code>kubectl</code> pin in <code>mise.toml</code> as Kubernetes advances (kubectl must stay within one minor of the API server; the pin is 1.36.8).</p>
 <h2 id="one-time-setup"><a class="header" href="#one-time-setup">One-time setup</a></h2>
 <ol>
-<li><strong>talosconfig.</strong> <code>~/.talos/config</code> only holds the retired <code>dev</code> context. Create one for prod: <code>cd tofu/live/prod/talos-cluster &amp;&amp; terragrunt output -raw talosctl_config &gt; ~/.talos/prod.yaml &amp;&amp; chmod 600 ~/.talos/prod.yaml &amp;&amp; export TALOSCONFIG=~/.talos/prod.yaml</code>. It holds the admin client key: never commit or paste it.</li>
+<li><strong>talosconfig.</strong> <code>~/.talos/config</code> may only hold a stale context from the retired dev cluster. Create one for prod: <code>cd tofu/live/prod/talos-cluster &amp;&amp; terragrunt output -raw talosctl_config &gt; ~/.talos/prod.yaml &amp;&amp; chmod 600 ~/.talos/prod.yaml &amp;&amp; export TALOSCONFIG=~/.talos/prod.yaml</code>. It holds the admin client key: never commit or paste it.</li>
 <li><strong>talosctl binaries.</strong> Keep one per hop (<code>curl -fL https://github.com/siderolabs/talos/releases/download/v1.11.6/talosctl-linux-amd64 -o ~/bin/talosctl-1.11.6 &amp;&amp; chmod +x ~/bin/talosctl-1.11.6</code>). The installed client is v1.12.0. Use the binary that matches the version the cluster is running when you run <code>talosctl upgrade</code>, and the one matching the new version for <code>upgrade-k8s</code>; <code>talosctl version</code> prints both sides, and a skew complaint means switch binary.</li>
 <li><strong>Node variables</strong> (used below):
 <pre><code class="language-bash">export CP1=192.168.160.3 CP2=192.168.160.4 CP3=192.168.160.5   # k8s-ctrl-00/01/02
@@ -375,7 +374,6 @@ kubectl get nodes -o wide; kubectl get pods -n kube-system
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

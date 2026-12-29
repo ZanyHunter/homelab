@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -187,38 +186,10 @@
 <h2 id="whats-deployed"><a class="header" href="#whats-deployed">What’s deployed</a></h2>
 <p><strong>Postgres</strong>: a hand-rolled single-instance <code>StatefulSet</code> (not a chart — see the comment at the top of <code>tofu/modules/keycloak-infra/main.tf</code> for why), on the Ceph-backed <code>StorageClass</code> (real block storage, migrated off NFS — see <a href="./ceph-backed-storage.html">Ceph-Backed Storage</a>, #28) rather than the NFS-backed one everything else here uses, since Postgres’s fsync/locking semantics are exactly the case that StorageClass exists for.</p>
 <p><strong>Keycloak</strong>: the <a href="https://github.com/codecentric/helm-charts/tree/master/charts/keycloakx">codecentric/keycloakx</a> chart. Chosen over Bitnami’s chart for the same pinned-version reason as MinIO (see <code>tofu/modules/backup/main.tf</code>). The server image tag is pinned separately from the chart (<code>keycloak_version</code> in <code>env.hcl</code>), so a security release doesn’t have to wait for a chart release. A Keycloak minor-version upgrade can change the database schema and cannot be rolled back, so take a Velero backup and a <code>pg_dump</code> of the <code>keycloak</code> database first. Reachable at:</p>
-<div class="mdbook-tabs-container" data-tabglobal="domain">
-<nav class="mdbook-tabs">
-<button class="mdbook-tab active" data-tabname="Production">Production</button>
-<button class="mdbook-tab" data-tabname="Development">Development</button>
-</nav>
-<div class="mdbook-tab-content" data-tabname="Production">
 <p><code>https://keycloak.thepugh.family</code></p>
-</div>
-
-<div class="mdbook-tab-content hidden" data-tabname="Development">
-<p><code>https://keycloak.dev.thepugh.family</code></p>
-</div>
-
-</div>
-
 <p><strong>Realm</strong>: <code>homelab</code>, with a bootstrap admin account (<code>admin</code> / a Tofu-generated password — <code>kubectl get secret -n keycloak keycloak-admin-credentials</code>) for the Keycloak console itself, separate from the realm’s own users.</p>
 <p><strong>A forward-auth demo</strong>: <a href="https://oauth2-proxy.github.io/oauth2-proxy/">oauth2-proxy</a> in front of a minimal <code>whoami</code> echo server. This exists to prove the Keycloak wiring works end-to-end, and doubles as the copy-paste template for real apps that need forward-auth (see the <a href="../guides/onboard-a-new-app.html">Onboard a New App</a> guide) — it’s a living reference, not a one-off smoke test that gets torn down. Reachable at:</p>
-<div class="mdbook-tabs-container" data-tabglobal="domain">
-<nav class="mdbook-tabs">
-<button class="mdbook-tab active" data-tabname="Production">Production</button>
-<button class="mdbook-tab" data-tabname="Development">Development</button>
-</nav>
-<div class="mdbook-tab-content" data-tabname="Production">
 <p><code>https://sso-demo.thepugh.family</code></p>
-</div>
-
-<div class="mdbook-tab-content hidden" data-tabname="Development">
-<p><code>https://sso-demo.dev.thepugh.family</code></p>
-</div>
-
-</div>
-
 <h2 id="admin-access"><a class="header" href="#admin-access">Admin access</a></h2>
 <pre><code class="language-bash">kubectl get secret -n keycloak keycloak-admin-credentials -o jsonpath='{.data.KC_BOOTSTRAP_ADMIN_PASSWORD}' | base64 -d
 </code></pre>
@@ -265,7 +236,7 @@
 <p>Brokering an upstream identity provider (e.g. Google) through Keycloak — so a real login could use an existing Google account instead of a Keycloak-local password — was considered as part of #32 and deliberately deferred, not implemented. Local Keycloak accounts are sufficient for a single-operator homelab today, and deferring avoids standing up a Google Cloud OAuth app/credentials for no immediate benefit. This is also why group membership (see above) is managed by hand rather than via a Tofu <code>keycloak_user</code> resource: with accounts staying local for now, there’s no real automation to gain by managing them declaratively, and doing so would mean putting a real person’s identity into this repo’s code.</p>
 <p>Revisit if/when more real users need access (e.g. family members) — at that point it means a Keycloak <code>keycloak_identity_provider</code> resource (or realm identity-provider config) plus a Google Cloud OAuth app/credentials.</p>
 <h2 id="no-bootstrap-quirk-anymore"><a class="header" href="#no-bootstrap-quirk-anymore">No bootstrap quirk anymore</a></h2>
-<p>This used to need a manual two-phase apply on a from-scratch rebuild: the <code>keycloak</code> provider authenticates with an admin password generated in the same apply, which the old single flat module couldn’t resolve in one pass. Splitting <code>keycloak-infra</code> and <code>keycloak-realm</code> into separate Terragrunt units fixed this structurally — <code>keycloak-realm</code>’s <code>dependency</code> block on <code>keycloak-infra</code> explicitly disallows mock outputs at apply time, so <code>terragrunt run --all apply</code> blocks until Keycloak has genuinely started and its real admin password exists before generating the <code>keycloak</code> provider block with it. See <a href="./terragrunt-units.html">Terragrunt Units</a>. A from-scratch rebuild is a single <code>terragrunt run --all apply</code> from <code>tofu/live/dev/</code>, same as everything else — no targeting, no special first-apply step.</p>
+<p>This used to need a manual two-phase apply on a from-scratch rebuild: the <code>keycloak</code> provider authenticates with an admin password generated in the same apply, which the old single flat module couldn’t resolve in one pass. Splitting <code>keycloak-infra</code> and <code>keycloak-realm</code> into separate Terragrunt units fixed this structurally — <code>keycloak-realm</code>’s <code>dependency</code> block on <code>keycloak-infra</code> explicitly disallows mock outputs at apply time, so <code>terragrunt run --all apply</code> blocks until Keycloak has genuinely started and its real admin password exists before generating the <code>keycloak</code> provider block with it. See <a href="./terragrunt-units.html">Terragrunt Units</a>. A from-scratch rebuild is a single <code>terragrunt run --all apply</code> from <code>tofu/live/prod/</code>, same as everything else — no targeting, no special first-apply step.</p>
 
                     </main>
 
@@ -318,7 +289,6 @@
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

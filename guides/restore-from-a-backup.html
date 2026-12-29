@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -198,7 +197,7 @@ velero restore create --from-backup &lt;backup-name&gt; --include-namespaces &lt
 velero restore describe &lt;restore-name&gt;
 kubectl get all -n &lt;namespace&gt;
 </code></pre>
-<p>This was verified end-to-end while standing up Velero: a namespace with a test <code>ConfigMap</code> was backed up, the namespace was deleted outright, and <code>velero restore create --from-backup ... --wait</code> brought the namespace and the <code>ConfigMap</code>’s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a <code>ceph-rbd-dev</code> PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.</p>
+<p>This was verified end-to-end while standing up Velero: a namespace with a test <code>ConfigMap</code> was backed up, the namespace was deleted outright, and <code>velero restore create --from-backup ... --wait</code> brought the namespace and the <code>ConfigMap</code>’s data back correctly. Re-verified the same way after adding File System Backup (#28): a throwaway pod with real file data on a <code>ceph-rbd-&lt;env&gt;</code> PVC, backed up, its whole namespace deleted outright, restored — the actual file content came back, not just the PVC object.</p>
 <p>To prove every annotated volume restores without touching live data, use <a href="./restore-drill.html">Run a Restore Drill</a>.</p>
 <h2 id="restoring-into-a-fresh-cluster"><a class="header" href="#restoring-into-a-fresh-cluster">Restoring into a fresh cluster</a></h2>
 <p>Since Velero’s own <code>BackupStorageLocation</code> points at the MinIO bucket on the NAS, a from-scratch cluster rebuild (<a href="./deploy-from-scratch.html">Deploy From Scratch</a> after a full destroy, or onto new hardware) that reconnects to the <em>same</em> NFS export will have a working, populated <code>BackupStorageLocation</code> again as soon as <code>helm_release.velero</code> applies — Velero syncs existing backups from the bucket automatically, no restore-specific setup needed beyond a normal apply. The commands above then work exactly the same against the freshly-rebuilt cluster.</p>
@@ -254,7 +253,6 @@ kubectl get all -n &lt;namespace&gt;
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

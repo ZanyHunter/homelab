@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -187,7 +186,7 @@
 <h2 id="storage-three-volumes-three-different-backends"><a class="header" href="#storage-three-volumes-three-different-backends">Storage: three volumes, three different backends</a></h2>
 <ul>
 <li><strong>Postgres</strong> (hand-rolled <code>postgres:16-alpine</code>, same uid-70 pattern as Keycloak’s/Paperless-ngx’s/Vikunja’s own Postgres), Ceph-backed, 10Gi — messages, room state, device keys, account data. Synapse’s own docs recommend Postgres over SQLite for anything beyond the smallest personal deployment.</li>
-<li><strong><code>media_store</code></strong> (uploaded images/videos/files), NFS-backed, 30Gi. Unlike Jellyfin’s media library, this is fresh/empty and genuinely per-environment — a normal dynamically-provisioned PVC on the existing <code>nfs-dev</code>/<code>nfs-prod</code> StorageClass, same shape as Paperless-ngx’s document library. No static PV, no shared export, no exception to “dev and prod share no infrastructure.”</li>
+<li><strong><code>media_store</code></strong> (uploaded images/videos/files), NFS-backed, 30Gi. Unlike Jellyfin’s media library, this is fresh/empty and a normal dynamically-provisioned PVC on the <code>nfs-prod</code> StorageClass, same shape as Paperless-ngx’s document library. No static PV, no shared export.</li>
 <li><strong>Synapse’s signing key</strong>, Ceph-backed, 1Gi, mounted at <code>/data</code> — Synapse auto-generates the key file on first boot if it doesn’t exist yet. Gets the standing <code>backup.velero.io/backup-volumes</code> annotation, same as Postgres: issue #57’s own acceptance criteria only call out the Postgres PVC, but this repo’s rule is every Ceph-backed workload’s data volume gets the annotation, no exceptions — losing the signing key is real, non-reconstructable state, not a re-derivable cache.</li>
 </ul>
 <h2 id="homeserveryaml-three-files-each-a-whole-logical-unit"><a class="header" href="#homeserveryaml-three-files-each-a-whole-logical-unit"><code>homeserver.yaml</code>: three files, each a whole logical unit</a></h2>
@@ -200,13 +199,13 @@
 <h3 id="the-collation-gotcha-researched-before-deploying"><a class="header" href="#the-collation-gotcha-researched-before-deploying">The collation gotcha, researched before deploying</a></h3>
 <p>Synapse hard-requires the database to have <code>C</code> collation/ctype and refuses to start otherwise. Alpine’s <code>postgres</code> image (musl libc, no real locale data) does <em>not</em> reliably give you <code>C</code> collation just by virtue of being Alpine — real-world Synapse deployments hit this even there. Fixed explicitly via <code>POSTGRES_INITDB_ARGS: "--locale=C --lc-collate=C --lc-ctype=C --encoding=UTF-8"</code> on the container (<code>postgres.yaml</code>) rather than assumed — confirmed live afterward via <code>SELECT datcollate, datctype FROM pg_database</code>, both <code>C</code>.</p>
 <h2 id="apex-identity-a-deliberate-exception-to-every-other-apps-hostname-shape"><a class="header" href="#apex-identity-a-deliberate-exception-to-every-other-apps-hostname-shape">Apex identity: a deliberate exception to every other app’s hostname shape</a></h2>
-<p>Every other app’s Matrix ID/username-equivalent lives under a subdomain. The user chose the opposite for Matrix: user IDs are <code>@user:thepugh.family</code> (prod) / <code>@user:dev.thepugh.family</code> (dev), not <code>@user:matrix.&lt;domain&gt;</code> — a real, deliberate one-way-door decision (<code>server_name</code> can never change later without an entirely new, unportable identity), confirmed explicitly rather than defaulted.</p>
+<p>Every other app’s Matrix ID/username-equivalent lives under a subdomain. The user chose the opposite for Matrix: user IDs are <code>@user:thepugh.family</code>, not <code>@user:matrix.&lt;domain&gt;</code> — a real, deliberate one-way-door decision (<code>server_name</code> can never change later without an entirely new, unportable identity), confirmed explicitly rather than defaulted.</p>
 <p>This requires serving <code>/.well-known/matrix/client</code> at the <strong>bare</strong> <code>domain_name</code> itself — the first thing this repo serves at an apex hostname rather than a subdomain:</p>
 <ul>
 <li><code>matrix-wellknown.yaml</code>: a small <code>nginxinc/nginx-unprivileged</code> static server (chosen specifically so it runs non-root on 8080 with no arbitrary-uid workaround needed) serving one static JSON file, <code>Ingress</code> bound to the literal <code>domain_name</code> value, path-scoped to <code>/.well-known/matrix/*</code>. Deliberately does <strong>not</strong> serve <code>/.well-known/matrix/server</code> (the federation discovery file) — with federation off, it has no functional purpose, and it’s one fewer templated token to get wrong.</li>
 <li>Synapse’s own subdomain (<code>matrix.&lt;domain&gt;</code>) is where clients actually connect after being redirected by that discovery file — <code>server_name</code> (identity) and the real API hostname are deliberately different values, unrelated to each other mechanically.</li>
 <li><strong>Local DNS gap</strong>: the existing wildcard record (<code>*.&lt;domain_name&gt;</code>) never matches the bare, zero-label apex. Both environments need a new, explicit <code>unifi_dns_record</code> (<code>tofu/modules/network/main.tf</code>) — written but <strong>not applied</strong> without the user’s explicit go-ahead, per this repo’s standing Unifi guardrail (a genuinely new Unifi-managed resource, not a config change to an existing one).</li>
-<li><strong>Public reachability (prod only)</strong>: Cloudflare’s CNAME flattening natively proxies the literal zone apex, so a new <code>cloudflare_record</code> for bare <code>thepugh.family</code> is mechanically identical to any subdomain record. <code>core-addons</code>’ Cloudflare Tunnel ingress rules gained one new case — <code>public_matrix_wellknown</code> (<code>env.hcl</code>, prod <code>true</code>/dev <code>false</code>), mirroring <code>public_keycloak_realm</code>’s existing path-scoped-exception shape exactly, rather than trying to force this into the generic <code>public_apps</code> list (which assumes a full-hostname forward). Structurally can never be meaningful for dev: dev’s <code>domain_name</code> is a subdomain of the real apex, not the apex itself, so it could never get valid Cloudflare Universal SSL coverage there regardless. Also flagged for the user’s confirmation before applying, per the standing Cloudflare guardrail.</li>
+<li><strong>Public reachability</strong>: Cloudflare’s CNAME flattening natively proxies the literal zone apex, so a new <code>cloudflare_record</code> for bare <code>thepugh.family</code> is mechanically identical to any subdomain record. <code>core-addons</code>’ Cloudflare Tunnel ingress rules gained one new case — <code>public_matrix_wellknown</code> (<code>env.hcl</code>, <code>true</code> in prod), mirroring <code>public_keycloak_realm</code>’s existing path-scoped-exception shape exactly, rather than trying to force this into the generic <code>public_apps</code> list (which assumes a full-hostname forward). Only meaningful where <code>domain_name</code> is the real apex itself, since a subdomain <code>domain_name</code> could never get valid Cloudflare Universal SSL coverage. Also flagged for the user’s confirmation before applying, per the standing Cloudflare guardrail.</li>
 </ul>
 <h3 id="a-real-gotcha-found-live-pathtype-prefix-rejecting-a-literal--in-the-path"><a class="header" href="#a-real-gotcha-found-live-pathtype-prefix-rejecting-a-literal--in-the-path">A real gotcha found live: <code>pathType: Prefix</code> rejecting a literal <code>.</code> in the path</a></h3>
 <p>The first <code>kubectl apply</code> of <code>matrix-wellknown</code>’s Ingress produced a real admission warning: <code>path /.well-known/matrix cannot be used with pathType Prefix</code>. ingress-nginx ≥4.12 validates <code>Prefix</code>-typed paths more strictly and flags a literal <code>.</code> (from <code>.well-known</code>) as needing regex-metacharacter treatment it won’t apply under <code>Prefix</code> semantics. Fixed by switching that one path to <code>pathType: ImplementationSpecific</code> — ingress-nginx’s own <code>ImplementationSpecific</code> behavior for a plain path with no actual regex is a normal prefix match, so this changes no real routing behavior, just satisfies the stricter validator.</p>
@@ -308,7 +307,7 @@
 <li>The actual OIDC bar this repo always checks, not just “the client exists”: Synapse’s <code>/_matrix/client/v3/login/sso/redirect</code> produces a real Keycloak authorize URL with the correct <code>client_id=matrix</code>, <code>redirect_uri</code> matching the registered value exactly, and a PKCE challenge — fetching it renders Keycloak’s real “Sign in to Homelab” login form, not an error.</li>
 <li><code>SELECT datcollate, datctype FROM pg_database</code> confirms <code>C</code>/<code>C</code> on the live database, not just “Synapse didn’t crash.”</li>
 <li>Both Ceph-backed volumes (Postgres, signing key) carry the <code>backup.velero.io/backup-volumes</code> annotation live; the NFS-backed media volume correctly carries none.</li>
-<li>The apex <code>unifi_dns_record</code> flagged above has since been applied and confirmed live — real-world use surfaced Element Web’s own “Failed to get autodiscovery configuration from server” error until it was, since the wildcard record never covered the bare apex. <code>dev.thepugh.family</code> now resolves correctly, <code>/.well-known/matrix/client</code> returns real Let’s Encrypt TLS (not ingress-nginx’s fallback cert), and Element’s autodiscovery succeeds.</li>
+<li>The apex <code>unifi_dns_record</code> flagged above has since been applied and confirmed live — real-world use surfaced Element Web’s own “Failed to get autodiscovery configuration from server” error until it was, since the wildcard record never covered the bare apex. On dev, the apex then resolved correctly, <code>/.well-known/matrix/client</code> returned real Let’s Encrypt TLS (not ingress-nginx’s fallback cert), and Element’s autodiscovery succeeded.</li>
 </ul>
 <p>Real-time calling (#72), verified live on dev:</p>
 <ul>
@@ -383,7 +382,6 @@
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

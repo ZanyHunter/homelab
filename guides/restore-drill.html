@@ -28,7 +28,6 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/tabs-52f01167.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-a0364b84.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -249,8 +248,8 @@ keycloak    data-keycloak-postgres-0 postgres  PASS    14 tables, rows drill/liv
 <p><em>(Illustrative layout, not output from a run.)</em> Every app gets a <code>restore</code> row (the Velero restore plus the <code>PodVolumeRestore</code> count) and one row per annotated volume.</p>
 <ul>
 <li><strong>PASS</strong>: the check held.</li>
-<li><strong>WARN</strong>: restored, but something could not be compared (live database unreachable) or a table’s row count differs from live by more than <code>DRILL_ROW_TOLERANCE_PCT</code> (at least 20 rows). The backup is up to a day old, so small drift is normal; a large one on a table that should be stable deserves a look.</li>
-<li><strong>FAIL</strong>: the restore did not complete, <code>PodVolumeRestore</code> count did not match, a table is missing or empty, a file volume is empty or differs from the bytes the backup recorded by more than <code>DRILL_FILE_TOLERANCE_PCT</code>, a SQLite file fails <code>integrity_check</code>, an unreadable file was found, or a safety check tripped. Exit status is 1 if any row is FAIL, 3 if cleanup did not finish.</li>
+<li><strong>WARN</strong>: restored, but something could not be compared (live database unreachable) or a table’s row count differs from live by more than <code>DRILL_ROW_TOLERANCE_PCT</code> (at least 20 rows), or a table is empty in the restore while live has rows. The backup is up to a day old, so small drift is normal, and a table that only started filling after the backup (an event log enabled that day, new sessions) is empty in the restore without any data lost; a large drift on a table that should be stable deserves a look.</li>
+<li><strong>FAIL</strong>: the restore did not complete, <code>PodVolumeRestore</code> count did not match, a table is missing, the total row count is more than <code>DRILL_ROW_TOLERANCE_PCT</code> below live, a file volume is empty or differs from the bytes the backup recorded by more than <code>DRILL_FILE_TOLERANCE_PCT</code>, a SQLite file fails <code>integrity_check</code>, an unreadable file was found, or a safety check tripped. Exit status is 1 if any row is FAIL, 3 if cleanup did not finish.</li>
 </ul>
 <p>Before cleanup, the script saves <code>velero restore describe --details</code>, the restore log, the <code>PodVolumeRestore</code> objects and the drill namespace’s pods, PVCs and events to <code>./restore-drill-logs/</code> (gitignored). Read those first when something fails.</p>
 <h2 id="cost-and-duration"><a class="header" href="#cost-and-duration">Cost and duration</a></h2>
@@ -328,7 +327,6 @@ kubectl get ns,pv | grep -i drill             # should print nothing
         <script src="../book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
-        <script src="../theme/tabs-0c8cb93b.js"></script>
 
 
 

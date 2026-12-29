@@ -25,6 +25,13 @@ secrets_tf="$(awk '
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# core-addons reads the age key with file(pathexpand("~/.config/sops/age/keys.txt")),
+# which validate evaluates. Point HOME at a throwaway dir holding a dummy key
+# so the check passes the same with or without the real key present.
+export HOME="$work/home"
+mkdir -p "$HOME/.config/sops/age"
+echo "not-a-real-key" >"$HOME/.config/sops/age/keys.txt"
+
 fail=0
 for module in tofu/modules/*/; do
   name="$(basename "$module")"

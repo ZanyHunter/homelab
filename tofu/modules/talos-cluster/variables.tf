@@ -35,7 +35,7 @@ variable "cluster" {
 }
 
 variable "ceph" {
-  description = "Config for the dedicated Ceph pool this environment's database workloads use (#28) — see tofu/live/dev/env.hcl's ceph block for where the values come from."
+  description = "Config for the dedicated Ceph pool this environment's database workloads use (#28) — see tofu/live/prod/env.hcl's ceph block for where the values come from."
   type = object({
     pool_name  = string
     cluster_id = string
@@ -44,7 +44,7 @@ variable "ceph" {
 }
 
 variable "node_resources" {
-  description = "Per-role vCPU/memory sizing for this environment's Talos VMs. Split by role (not a single flat value) since control-plane nodes carry no scheduled workloads and stay small, while worker nodes need real headroom for whatever actually runs there — see tofu/live/dev/env.hcl's node_resources block. cpu_type is the Proxmox CPU model for every VM; changing it needs a full stop/start of each VM."
+  description = "Per-role vCPU/memory sizing for this environment's Talos VMs. Split by role (not a single flat value) since control-plane nodes carry no scheduled workloads and stay small, while worker nodes need real headroom for whatever actually runs there — see tofu/live/prod/env.hcl's node_resources block. cpu_type is the Proxmox CPU model for every VM; changing it needs a full stop/start of each VM."
   type = object({
     cpu_type = optional(string, "x86-64-v2-AES")
     controlplane = object({

@@ -26,5 +26,5 @@ variable "ceph_storage_class_name" {
 
 variable "domain_name" {
   type        = string
-  description = "Domain suffix for this environment (e.g. dev.thepugh.family) — drives Keycloak's own ingress hostname/frontend URL. See tofu/modules/network/variables.tf's domain_name for the full picture."
+  description = "Domain suffix for this environment (e.g. thepugh.family) — drives Keycloak's own ingress hostname/frontend URL. See tofu/modules/network/variables.tf's domain_name for the full picture."
 }

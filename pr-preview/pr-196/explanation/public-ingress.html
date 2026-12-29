@@ -35,10 +35,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-2066497e.js";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-2235a2b9.js"></script>
+        <script src="../toc-de55fe05.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -225,7 +225,7 @@ existing ClusterIP Service → the app's existing Ingress → the app's Service/
 <tr><td>Public hostname → internal Service routing rules</td><td><code>cloudflare_zero_trust_tunnel_cloudflared_config</code> (remote-managed mode — <code>cloudflared</code> runs with just <code>--token</code>, no mounted config file to keep in sync)</td></tr>
 <tr><td>Public DNS record per app (<code>&lt;hostname&gt; → &lt;tunnel-id&gt;.cfargotunnel.com</code>)</td><td><code>cloudflare_dns_record</code> (provider v5 name — v4’s <code>cloudflare_record</code> is deprecated). Uses the <em>existing</em> DNS-Zone-Edit token scope, no new permission needed for this piece specifically.</td></tr>
 <tr><td>The <code>cloudflared</code> pod itself</td><td>Hand-rolled <code>kubernetes_deployment</code>, not a chart — Cloudflare doesn’t publish an official one, and this repo already avoids third-party charts for pinned-version risk (see Postgres in <code>keycloak-infra</code>, MinIO in <code>backup</code>)</td></tr>
-<tr><td>NetworkPolicy</td><td>Reuse the existing <code>allow_internet_egress</code> pattern (port 443 to <code>0.0.0.0/0</code>, already used by cert-manager/ArgoCD in <code>core-addons/main.tf</code>) plus DNS egress. No <code>hostNetwork</code>/<code>hostPID</code>/<code>hostPath</code> need, so <code>restricted</code> PSA should be achievable — unlike the <code>privileged</code> node-level DaemonSets elsewhere in this cluster.</td></tr>
+<tr><td>NetworkPolicy</td><td>Reuse the existing <code>allow_internet_egress</code> pattern (port 443 to <code>0.0.0.0/0</code> minus the pod CIDR, already used by cert-manager/ArgoCD in <code>core-addons/main.tf</code>) plus DNS egress, plus <code>7844/TCP</code> for the edge connection itself (<code>cloudflared</code> runs <code>--protocol http2</code>; 443 only covers Cloudflare’s API and update endpoints — <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/">Cloudflare’s firewall requirements</a>). No <code>hostNetwork</code>/<code>hostPID</code>/<code>hostPath</code> need, so <code>restricted</code> PSA should be achievable — unlike the <code>privileged</code> node-level DaemonSets elsewhere in this cluster.</td></tr>
 </tbody>
 </table>
 </div>

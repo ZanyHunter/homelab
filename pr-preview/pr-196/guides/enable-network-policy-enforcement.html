@@ -1,0 +1,413 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Enable NetworkPolicy Enforcement - ZanyHunter&#x27;s Homelab</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="Infrastructure-as-Code documentation for ZanyHunter&#x27;s homelab">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-360ecb49.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-de55fe05.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">ZanyHunter&#x27;s Homelab</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/ZanyHunter/homelab" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/ZanyHunter/homelab/edit/main/docs/src/guides/enable-network-policy-enforcement.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                            <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="enable-networkpolicy-enforcement"><a class="header" href="#enable-networkpolicy-enforcement">Enable NetworkPolicy Enforcement</a></h1>
+<p>The cluster’s 190-odd NetworkPolicies are accepted and ignored today: Flannel has no policy engine. This guide turns enforcement on with <a href="https://github.com/kubernetes-sigs/kube-network-policies">kube-network-policies</a> (why that engine, and how it sees traffic: <a href="../explanation/network-policies.html">NetworkPolicies and Pod Security Admission</a>), one node at a time, with a check per namespace and a rollback at every step.</p>
+<p><strong>You run all of this; nothing here is applied by a PR merge until Phase 3.</strong> Prod is the only cluster and has no pre-prod to rehearse on, so the order is: make the policies correct while they are inert, prove the engine on one worker, widen node by node, and only then hand it to ArgoCD.</p>
+<p>Enforcement is per pod: a pod is judged exactly when its node runs the agent, for its own egress and for traffic arriving at it. A half-rolled-out cluster is therefore consistent, just partially enforced.</p>
+<h2 id="phase-0-make-the-policies-correct-inert-safe-to-do-first"><a class="header" href="#phase-0-make-the-policies-correct-inert-safe-to-do-first">Phase 0: make the policies correct (inert, safe to do first)</a></h2>
+<ol>
+<li><strong>Merge the policy-fix PR.</strong> Its <code>apps/</code> changes sync through ArgoCD; with no engine they change nothing observable. Check <code>kubectl -n argocd get applications</code> is all <code>Synced</code>/<code>Healthy</code> afterwards.</li>
+<li><strong>Apply the three Tofu units yourself</strong> (<code>core-addons</code>, <code>observability</code>, <code>backup</code>; prod is denied to Claude). The plan must contain only <code>kubernetes_network_policy</code> changes. Expect, per unit:
+<ul>
+<li><code>core-addons</code>: updates in place to <code>allow_apiserver_egress</code> (6 namespaces) and <code>allow_webhook_ingress</code> (3) and <code>allow_internet_egress</code> (3); creates for <code>allow_apiserver_egress["ingress_nginx"]</code>, <code>allow_webhook_ingress["ingress_nginx"]</code>, <code>cert_manager_allow_dns01_self_check_egress</code>, <code>argocd_allow_ingress_nginx_egress</code>, <code>ceph_csi_rbd_allow_osd_egress</code>, <code>cloudflared_allow_edge_egress[0]</code>. <code>ingress_nginx_allow_backend_egress</code> shows no diff (the new <code>pod_cidr</code> default equals the old literal).</li>
+<li><code>observability</code>: updates to <code>allow_apiserver_egress</code>, <code>allow_scrape_targets_egress</code>, <code>allow_internet_egress</code>; creates for <code>allow_webhook_ingress</code>, <code>allow_node_exporter_egress</code>, <code>allow_ingress_nginx_egress</code>.</li>
+<li><code>backup</code>: update to <code>velero_allow_apiserver_egress</code>. The unit has a new required input <code>network_cidr</code>, already wired in <code>tofu/live/prod/backup/terragrunt.hcl</code>.
+Anything else in a plan (a Helm release, a Deployment) means stop and ask.</li>
+</ul>
+</li>
+<li><strong>Confirm the Ceph public network.</strong> <code>allow-ceph-osd-egress</code> defaults to the /24 of the first monitor (<code>192.168.150.0/24</code>). On a Proxmox node: <code>ceph config get mon public_network</code>. If it differs, set <code>ceph.public_network</code> in <code>tofu/live/prod/env.hcl</code> and re-apply <code>core-addons</code>.</li>
+<li><strong>Decide the features that stop working by design</strong> (list in the explanation page: changedetection.io and Mealie fetching URLs, Jellyfin metadata, Immich model downloads, Vaultwarden icons, Synapse push, Actual bank sync). Opening one is a pod-scoped <code>443</code> rule in that app’s <code>network-policies.yaml</code>; do it before enforcement, not after.</li>
+<li><strong>Preconditions</strong>: no tuppr run in flight (<code>kubectl get talosupgrade,kubernetesupgrade</code> both <code>Completed</code>); a fresh <code>velero backup</code> <code>Completed</code> (see <a href="./restore-from-a-backup.html">Restore From a Backup</a>); Prometheus targets all up.</li>
+<li><strong>Snapshot the healthy state</strong> so Phase 1+ has something to diff against:</li>
+</ol>
+<pre><code class="language-bash">mkdir -p ~/netpol-rollout &amp;&amp; cd ~/netpol-rollout
+kubectl get pods -A --no-headers | grep -v -E 'Running|Completed' | sort &gt; pods-before.txt
+kubectl -n argocd get applications --no-headers | sort &gt; argo-before.txt
+kubectl get certificate -A --no-headers | sort &gt; certs-before.txt
+kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/targets?state=active' \
+  | jq -r '.data.activeTargets[] | [.scrapePool, .health, .scrapeUrl] | @tsv' | sort &gt; targets-before.tsv
+awk -F'\t' '$2!="up"' targets-before.tsv   # should print nothing
+</code></pre>
+<ol start="7">
+<li><strong>Define the probe helper.</strong> It starts a throwaway pod <em>inside a given namespace</em> (so it inherits that namespace’s policies), optionally pinned to a node, waits three seconds, then runs your command. It is the quickest honest answer to “is this flow allowed?”:</li>
+</ol>
+<pre><code class="language-bash">np_probe() { local ns=$1 node=$2 cmd=$3 name spec; name=np-probe-$RANDOM
+  spec=$(jq -cn --arg n "$name" --arg c "sleep 3; $cmd" --arg node "$node" '{spec:({securityContext:{runAsNonRoot:true,runAsUser:65534,seccompProfile:{type:"RuntimeDefault"}},containers:[{name:$n,image:"busybox:1.37",command:["sh","-c",$c],securityContext:{allowPrivilegeEscalation:false,capabilities:{drop:["ALL"]}}}]} + (if $node!="-" then {nodeName:$node} else {} end))}')
+  kubectl -n "$ns" run "$name" --rm -i --restart=Never --image=busybox:1.37 --overrides="$spec"; }
+</code></pre>
+<p>Before the engine exists, this proves the problem:</p>
+<pre><code class="language-bash">np_probe homepage - 'wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?'
+</code></pre>
+<p><code>exit=0</code> today. After enforcement the same line must print <code>exit=1</code>.</p>
+<h2 id="phase-1-one-worker-canary"><a class="header" href="#phase-1-one-worker-canary">Phase 1: one worker (canary)</a></h2>
+<p><code>apps/kube-system/overlays/canary</code> runs the agent only on the nodes listed in its <code>values</code>, currently <code>k8s-node-02</code>. The ApplicationSet does not see it (it only discovers <code>overlays/prod</code>), so this is a manual <code>kubectl apply</code>; the manifests were accepted by a server-side dry run, nothing else was run against the cluster.</p>
+<pre><code class="language-bash">kubectl apply -k apps/kube-system/overlays/canary
+kubectl -n kube-system rollout status ds/kube-network-policies
+kubectl -n kube-system get pods -l app=kube-network-policies -o wide
+kubectl -n kube-system logs -l app=kube-network-policies --tail=40
+</code></pre>
+<p>Healthy: one pod <code>Running</code> on <code>k8s-node-02</code>, and no <code>failed to connect to NRI</code> line (the agent learns pod IPs from containerd through <code>/var/run/nri/nri.sock</code>). <strong>If NRI fails or the netns mount is rejected, stop</strong>: delete the DaemonSet, and either fix the host path or add <code>--disable-nri</code> to the args and accept the one-second unenforced window of a new pod (<a href="https://github.com/kubernetes-sigs/kube-network-policies/issues/452">kube-network-policies#452</a>) before going on. This is the one thing in this design that was not checkable from outside the nodes.</p>
+<p><strong>Prove enforcement on that node, with a positive control:</strong></p>
+<pre><code class="language-bash">np_probe homepage k8s-node-02 '
+  echo "DNS (allowed):";            nslookup vaultwarden.vaultwarden.svc.cluster.local | tail -2
+  echo "ingress-nginx (allowed):";  wget -T 3 -S -O- http://ingress-nginx-controller.ingress-nginx.svc.cluster.local/ 2&gt;&amp;1 | grep -m1 HTTP/
+  echo "vaultwarden (BLOCKED):";    wget -T 3 -qO- http://vaultwarden.vaultwarden.svc.cluster.local/alive; echo exit=$?'
+</code></pre>
+<p>Expected: DNS resolves, nginx answers (<code>HTTP/1.1 404</code>), the last line times out with <code>exit=1</code>. The agent logs the drop:</p>
+<pre><code class="language-bash">kubectl -n kube-system logs -l app=kube-network-policies --since=5m | grep 'verdict="deny"'
+</code></pre>
+<p><strong>Soak for at least an hour.</strong> The agent runs <code>--strict-mode</code> and re-judges established connections at most once an hour, so a wrong policy can surface up to an hour late. Meanwhile use the apps that run on that node (<code>kubectl get pods -A -o wide --field-selector spec.nodeName=k8s-node-02</code>), and watch denials grouped by flow:</p>
+<pre><code class="language-bash">deny_summary() {
+  kubectl -n kube-system logs -l app=kube-network-policies --since="${1:-10m}" --tail=-1 --prefix \
+  | grep 'verdict="deny"' \
+  | sed -E 's/^\[pod\/([^]\/]+)\/[^]]*\].*src="([^"]+)" dst="([^"]+)" srcPod="([^"]+)" dstPod="([^"]+)" direction="([^"]+)".*/\6 \4 -&gt; \5  (\2 -&gt; \3) on \1/' \
+  | sort | uniq -c | sort -rn | head -40
+}
+deny_summary 60m
+</code></pre>
+<p>Every line has to be explained before moving on. <code>egress</code> means the <em>source</em> pod’s egress policies refused it, <code>ingress</code> the <em>destination</em> pod’s; <code>external</code> is an IP that is not a pod (a node, the API server, the internet). Note the destination is post-DNAT: a Service port is never what you see, the pod’s container port is. Either the flow is wrong and should stay blocked, or the policy needs a rule: fix it in the repo, let it sync, re-check. Only a clean log moves on.</p>
+<h2 id="phase-2-the-rest-of-the-nodes"><a class="header" href="#phase-2-the-rest-of-the-nodes">Phase 2: the rest of the nodes</a></h2>
+<p>Add nodes to the overlay’s <code>values</code> list in this order, re-apply, and run the <a href="#namespace-checks">namespace checks</a> after each step; wait 15 minutes between nodes and read <code>deny_summary 15m</code>:</p>
+<ol>
+<li>workers <code>k8s-node-01</code>, then <code>k8s-node-00</code>;</li>
+<li>control planes <code>k8s-ctrl-02</code>, <code>k8s-ctrl-01</code>, <code>k8s-ctrl-00</code> (they run workloads too; the static control-plane pods are <code>hostNetwork</code> and unaffected).</li>
+</ol>
+<pre><code class="language-bash">$EDITOR apps/kube-system/overlays/canary/kustomization.yaml   # add the node under values:
+kubectl apply -k apps/kube-system/overlays/canary
+</code></pre>
+<p>Do not edit the overlay in git: it is a scratch file for this phase, and the go-live PR does not need it.</p>
+<h2 id="phase-3-hand-it-to-argocd-the-go-button"><a class="header" href="#phase-3-hand-it-to-argocd-the-go-button">Phase 3: hand it to ArgoCD (the go button)</a></h2>
+<p>Once every node is enforcing and a full soak is clean, make the state declarative. In a PR, add <code>apps/kube-system/overlays/prod/kustomization.yaml</code>:</p>
+<pre><code class="language-yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+</code></pre>
+<p>In the same PR flip the status notes (<code>CLAUDE.md</code> NetworkPolicies bullet and the banner in <code>docs/src/explanation/network-policies.md</code>) from “not enforced” to “enforced by kube-network-policies”. On merge the ApplicationSet creates the <code>kube-system</code> Application, which adopts the existing DaemonSet (same name) and removes the node affinity, rolling the agent over every node. There is no gap in enforcement because the old pods keep their nftables rules while they restart (fail-open applies only while no agent runs on a node).</p>
+<p>Afterwards: <code>kubectl -n argocd get application kube-system</code> is <code>Synced</code>/<code>Healthy</code>, and re-run the probe from Phase 1 on a node that was not part of the canary.</p>
+<h2 id="namespace-checks"><a class="header" href="#namespace-checks">Namespace checks</a></h2>
+<p>Run after every phase step. “Before” files are from Phase 0.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Check</th><th>Healthy</th></tr>
+</thead>
+<tbody>
+<tr><td>everything</td><td><code>kubectl get pods -A --no-headers | grep -v -E 'Running|Completed' | sort | diff pods-before.txt -</code></td><td>no new entries</td></tr>
+<tr><td>everything</td><td><code>kubectl -n argocd annotate application --all argocd.argoproj.io/refresh=hard --overwrite</code>, then <code>kubectl -n argocd get applications --no-headers | sort | diff argo-before.txt -</code></td><td>no diff after a minute (proves argocd to API server and repo-server to GitHub)</td></tr>
+<tr><td>ingress-nginx</td><td><code>curl -sI https://argocd.&lt;domain&gt;/</code> and every other hostname in <a href="../reference/deployed-apps.html">Deployed Apps</a>; <code>kubectl -n homepage annotate ingress homepage netpol-check=1 --overwrite --dry-run=server</code></td><td>200/302 responses; the dry run is <code>(server dry run)</code>, not a webhook timeout</td></tr>
+<tr><td>cert-manager</td><td>create the DNS-01 certificate below and wait for it</td><td><code>Ready</code> within a few minutes</td></tr>
+<tr><td>external-secrets</td><td><code>kubectl get externalsecret -A --no-headers | grep -v SecretSynced</code>; <code>kubectl -n immich get externalsecret -o name | head -1 | xargs kubectl -n immich annotate --overwrite --dry-run=server netpol-check=1</code></td><td>nothing listed; dry run succeeds</td></tr>
+<tr><td>metallb-system</td><td><code>curl -skI https://192.168.160.9/ | head -1</code>; <code>kubectl -n metallb-system annotate ipaddresspool --all netpol-check=1 --overwrite --dry-run=server</code></td><td>HTTP answer; dry run succeeds</td></tr>
+<tr><td>monitoring</td><td>the targets query from Phase 0 diffed against <code>targets-before.tsv</code>; Grafana login through Keycloak; Alertmanager shows no <code>TargetDown</code></td><td>no diff, login works</td></tr>
+<tr><td>velero / garage</td><td><code>velero backup create netpol-smoke --include-namespaces vaultwarden --wait</code> (a Ceph volume: node-agent to Garage), then <code>velero backup describe netpol-smoke</code> and <code>velero backup delete netpol-smoke --confirm</code></td><td><code>Completed</code>, volume <code>Backup: Completed</code></td></tr>
+<tr><td>ceph-csi-rbd</td><td>PVC below</td><td><code>Bound</code></td></tr>
+<tr><td>cloudflared</td><td><code>kubectl -n cloudflared logs deploy/cloudflared --tail=20</code>; open <code>https://photos.thepugh.family</code> from outside the LAN</td><td><code>Registered tunnel connection</code>, page loads</td></tr>
+<tr><td>keycloak, argocd, grafana, paperless, immich, any OIDC app</td><td>complete one real login</td><td>lands in the app</td></tr>
+<tr><td>arr / media-requests</td><td>in Seerr search for a title; check Sonarr is listed under its settings and “Test” passes</td><td>results appear, test passes</td></tr>
+<tr><td>matrix-livekit</td><td>start an Element Call from two clients</td><td>joins (this is the least certain rule, see risks)</td></tr>
+<tr><td>tuppr</td><td><code>kubectl annotate talosupgrade cluster netpol-check=1 --overwrite --dry-run=server</code>; <code>kubectl -n tuppr logs deploy/tuppr --tail=20</code></td><td>succeeds, no API errors</td></tr>
+</tbody>
+</table>
+</div>
+<p>cert-manager DNS-01 check (staging issuer; creates and removes a TXT record through the existing Cloudflare token):</p>
+<pre><code class="language-bash">kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: netpol-dns01-check, namespace: cert-manager}
+spec:
+  secretName: netpol-dns01-check
+  dnsNames: [netpol-check.thepugh.family]
+  issuerRef: {name: letsencrypt-staging, kind: ClusterIssuer}
+EOF
+kubectl -n cert-manager wait --for=condition=Ready certificate/netpol-dns01-check --timeout=10m
+kubectl -n cert-manager delete certificate netpol-dns01-check; kubectl -n cert-manager delete secret netpol-dns01-check
+</code></pre>
+<p>ceph-csi provisioner check (the provisioner creates an RBD image, which needs the OSDs):</p>
+<pre><code class="language-bash">kubectl apply -f - &lt;&lt;'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: netpol-rbd-check, namespace: default}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ceph-rbd-prod
+  resources: {requests: {storage: 1Gi}}
+EOF
+kubectl -n default wait --for=jsonpath='{.status.phase}'=Bound pvc/netpol-rbd-check --timeout=3m
+kubectl -n default delete pvc netpol-rbd-check
+</code></pre>
+<p>Certificates start renewing around 2026-12-31 (several <code>renewalTime</code>s fall on that day), so the DNS-01 rule is not hypothetical.</p>
+<h2 id="spotting-a-wrongly-blocked-flow-fast"><a class="header" href="#spotting-a-wrongly-blocked-flow-fast">Spotting a wrongly blocked flow fast</a></h2>
+<p>A blocked flow is a <strong>silent drop</strong>: connections hang until a client timeout, they do not fail with “refused”. Symptoms are timeouts, <code>TargetDown</code>, <code>Degraded</code> ArgoCD applications and 504s from ingress-nginx.</p>
+<ol>
+<li><code>deny_summary 5m</code> (defined in Phase 1) names the pods and the post-DNAT port. Run it first.</li>
+<li>Map the line to a policy: <code>egress</code> lines need a rule in the source namespace’s policies, <code>ingress</code> lines a rule in the destination’s. <code>dstPod=external</code> with a <code>192.168.160.x</code> address is a node or the API server (<code>:6443</code>); a <code>10.x</code> address with <code>external</code> is a node-side interface.</li>
+<li>Confirm from the client’s side with <code>np_probe &lt;namespace&gt; - '&lt;command&gt;'</code>.</li>
+<li>Cross-check with Prometheus (<code>up == 0</code>) and <code>kubectl get events -A --field-selector type=Warning</code>.</li>
+</ol>
+<h2 id="rollback"><a class="header" href="#rollback">Rollback</a></h2>
+<p>Pick the smallest hammer that works. Each one works immediately because the agent fails open.</p>
+<ul>
+<li><strong>One namespace</strong> (a rule is missing and the fix is not ready): add a temporary allow-all policy; NetworkPolicies are additive, so it lifts every restriction in that namespace and nothing else. ArgoCD does not prune an object it does not track; Tofu does not know about it.
+<pre><code class="language-bash">kubectl apply -n &lt;namespace&gt; -f - &lt;&lt;'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tmp-allow-all}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress], ingress: [{}], egress: [{}]}
+EOF
+</code></pre>
+Delete it once the real rule has synced.</li>
+<li><strong>One node, during Phases 1-2</strong>: remove it from the overlay’s <code>values</code> and re-apply; its pods are unenforced again as soon as the agent pod exits. After Phase 3 use the namespace or whole-cluster option.</li>
+<li><strong>The whole cluster</strong>:
+<pre><code class="language-bash">kubectl -n argocd scale statefulset argocd-application-controller --replicas=0   # stops selfHeal re-creating it
+kubectl -n kube-system delete daemonset kube-network-policies
+</code></pre>
+Traffic flows again as soon as the pods exit: the nftables queue rule is left behind with the <code>bypass</code> flag, so with no listener it accepts. Revert the go-live PR, then <code>kubectl -n argocd scale statefulset argocd-application-controller --replicas=1</code>. The stale <code>kube-network-policies</code> nftables table is harmless and disappears on the next node reboot or when an agent starts again. (The ApplicationSet keeps resources of a deleted Application: <code>preserveResourcesOnDeletion</code>, so reverting the PR alone does not remove the DaemonSet.)</li>
+<li><strong>Policy fixes that turned out wrong</strong>: <code>git revert</code> through a PR; the Tofu-owned ones are <code>terragrunt apply</code> again.</li>
+</ul>
+<h2 id="risks-to-keep-in-mind"><a class="header" href="#risks-to-keep-in-mind">Risks to keep in mind</a></h2>
+<ul>
+<li>The NRI socket and <code>/var/run/netns</code> host paths are only confirmed by Phase 1; a failure there degrades to a one-second unenforced window per new pod, not to an outage.</li>
+<li>lk-jwt-service’s egress rule (Element Call token validation against the homeserver by public hostname) is inferred from the service’s design, not from a captured request. If calls fail to join after enforcement, <code>deny_summary</code> will show it immediately.</li>
+<li>Ceph OSD egress assumes the monitors’ /24 and Ceph’s default port range 6800-7568.</li>
+<li>v1.2.0 was released on 2026-12-23. The guide’s soak is the compensation; if you want more margin, run the canary node for a few days.</li>
+<li>Hostnames resolving to the ingress LoadBalancer IP are DNAT’ed to an ingress-nginx pod before the engine sees them, so every app that talks to Keycloak by its public name relies on its own <code>allow-ingress-nginx-egress</code>. Adding such an app without that rule is a silent break.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../guides/wire-up-arr-stack.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../guides/resize-cluster-nodes.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../guides/wire-up-arr-stack.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../guides/resize-cluster-nodes.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

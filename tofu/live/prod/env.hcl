@@ -49,8 +49,8 @@ locals {
     velero                = "12.2.6"
     keycloak              = "7.4.1"
     oauth2_proxy          = "10.7.4"
-    kube_prometheus_stack = "96.2.1"
-    loki                  = "22.1.1"
+    kube_prometheus_stack = "96.11.1"
+    loki                  = "22.8.0"
     alloy                 = "1.17.0"
     external_secrets      = "3.0.0"
   }

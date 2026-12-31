@@ -1,5 +1,5 @@
 # Pinned `helm template` render of oci://ghcr.io/home-operations/charts/tuppr
-# 0.5.16 with chart-values.yaml, release name tuppr, namespace tuppr. The CRDs
+# 0.5.18 with chart-values.yaml, release name tuppr, namespace tuppr. The CRDs
 # are in crds.yaml (`helm show crds`). Committed as static output for the
 # reasons in docs/src/explanation/immich.md; the re-render steps are in
 # docs/src/explanation/tuppr.md.
@@ -11,10 +11,10 @@ metadata:
   name: tuppr
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: true
 ---
@@ -25,10 +25,10 @@ metadata:
   name: tuppr-talosconfig
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 spec:
   roles:
@@ -40,10 +40,10 @@ apiVersion: v1
 kind: Secret
 metadata:
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
   name: tuppr-webhook-server-cert
   namespace: 'tuppr'
@@ -55,10 +55,10 @@ kind: ClusterRole
 metadata:
   name: tuppr-manager-role
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 rules:
 - apiGroups:
@@ -184,10 +184,10 @@ kind: ClusterRoleBinding
 metadata:
   name: tuppr-manager-rolebinding
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -205,10 +205,10 @@ metadata:
   name: tuppr-manager-role
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 rules:
 - apiGroups:
@@ -250,10 +250,10 @@ metadata:
   name: tuppr-leader-election-role
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 rules:
 - apiGroups:
@@ -295,10 +295,10 @@ metadata:
   name: tuppr-manager-rolebinding
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -316,10 +316,10 @@ metadata:
   name: tuppr-leader-election-rolebinding
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -338,10 +338,10 @@ metadata:
   name: tuppr-metrics-service
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 spec:
   type: ClusterIP
@@ -362,10 +362,10 @@ metadata:
   name: tuppr-webhook-service
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 spec:
   ports:
@@ -385,10 +385,10 @@ metadata:
   name: tuppr
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 spec:
   replicas: 1
@@ -400,10 +400,10 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: tuppr-0.5.16
+        helm.sh/chart: tuppr-0.5.18
         app.kubernetes.io/name: tuppr
         app.kubernetes.io/instance: tuppr
-        app.kubernetes.io/version: "0.5.16"
+        app.kubernetes.io/version: "0.5.18"
         app.kubernetes.io/managed-by: Helm
     spec:
       enableServiceLinks: false
@@ -426,7 +426,7 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 65532
-          image: ghcr.io/home-operations/tuppr@sha256:f7126e38f49a6e66bcf2d41e2298a02ad6993f9207544d882d4bcf1458c95861
+          image: ghcr.io/home-operations/tuppr@sha256:0037c93ce51f72b6f91674ab58ff51cc04eb21802544acfc18b37d19d7969c83
           imagePullPolicy: IfNotPresent
           command:
             - /manager
@@ -514,10 +514,10 @@ kind: ValidatingWebhookConfiguration
 metadata:
   name: tuppr-validating-webhook
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
 webhooks:
   - name: vkubernetesupgrade.kb.io
@@ -568,10 +568,10 @@ metadata:
   name: tuppr
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
     release: kube-prometheus-stack
 spec:
@@ -737,10 +737,10 @@ metadata:
   name: tuppr
   namespace: tuppr
   labels:
-    helm.sh/chart: tuppr-0.5.16
+    helm.sh/chart: tuppr-0.5.18
     app.kubernetes.io/name: tuppr
     app.kubernetes.io/instance: tuppr
-    app.kubernetes.io/version: "0.5.16"
+    app.kubernetes.io/version: "0.5.18"
     app.kubernetes.io/managed-by: Helm
     release: kube-prometheus-stack
 spec:

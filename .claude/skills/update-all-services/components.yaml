@@ -45,7 +45,7 @@ components:
   - {id: homepage,          track: gitops, pin: {image: ghcr.io/gethomepage/homepage}, upstream: {github: gethomepage/homepage}}
   - {id: immich-server,     track: gitops, pin: {image: ghcr.io/immich-app/immich-server}, upstream: {github: immich-app/immich}, note: "immich-machine-learning must move in lockstep; apps/immich/base/immich.yaml is a static helm render."}
   - {id: immich-ml,         track: gitops, pin: {image: ghcr.io/immich-app/immich-machine-learning}, upstream: {github: immich-app/immich}}
-  - {id: vchord-postgres,   track: gitops, pin: {image: ghcr.io/tensorchord/vchord-postgres}, upstream: {github: tensorchord/VectorChord}, note: "tag is pg<major>-v<vchord>; never change the pg major."}
+  - {id: vchord-postgres,   track: gitops, pin: {image: ghcr.io/tensorchord/vchord-postgres}, upstream: {github: tensorchord/VectorChord}, note: "tag is pg<major>-v<vchord>; never change the pg major. No tensorchord image release since 2026-02; Immich now ships ghcr.io/immich-app/postgres (pgsty fork), a separate change to evaluate."}
   - {id: valkey-immich,     track: gitops, pin: {image: docker.io/valkey/valkey}, upstream: {github: valkey-io/valkey}, note: "pinned by sha256 digest as well as tag; refresh both."}
   - {id: valkey-paperless,  track: gitops, pin: {image: valkey/valkey}, upstream: {github: valkey-io/valkey}, note: "on the 8.1 line; do not cross majors without reading the Valkey notes."}
   - {id: homebox,           track: gitops, pin: {image: ghcr.io/sysadminsmedia/homebox}, upstream: {github: sysadminsmedia/homebox}, note: "keep the -rootless suffix."}

@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-8d0442be.js";
+            window.path_to_searchindex_js = "../searchindex-f240827a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -206,7 +206,7 @@
 <h2 id="formerly-kubernetes-cluster"><a class="header" href="#formerly-kubernetes-cluster">Formerly: Kubernetes cluster</a></h2>
 <ul>
 <li>
-<p>Talos Linux (v1.14.8, Kubernetes v1.36.8 as of 2026-12-18; upgrade procedure in <code>docs/src/guides/upgrade-talos-and-kubernetes.md</code>), provisioned as Proxmox VMs via the <code>siderolabs/talos</code> and <code>bpg/proxmox</code> Tofu providers.</p>
+<p>Talos Linux (v1.14.9, Kubernetes v1.36.8 as of 2027-01-02; upgrade procedure in <code>docs/src/guides/upgrade-talos-and-kubernetes.md</code>), provisioned as Proxmox VMs via the <code>siderolabs/talos</code> and <code>bpg/proxmox</code> Tofu providers.</p>
 </li>
 <li>
 <p>6 nodes: <code>k8s-ctrl-00/01/02</code> (control plane) + <code>k8s-node-00/01/02</code> (worker), one of each role per Proxmox node. See <code>tofu/live/prod/env.hcl</code>. The retired dev cluster’s nodes carried a <code>-dev-</code> segment (<code>k8s-dev-*</code>) so the two environments’ hostnames never collided.</p>

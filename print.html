@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8d0442be.js";
+            window.path_to_searchindex_js = "searchindex-f240827a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-de55fe05.js"></script>
@@ -996,7 +996,7 @@ done
 <p>Prod’s <code>terragrunt</code> commands are run by the operator only.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgrade-talos-and-kubernetes"><a class="header" href="#upgrade-talos-and-kubernetes">Upgrade Talos and Kubernetes</a></h1>
-<p>The six nodes run <strong>Talos v1.14.8</strong> and <strong>Kubernetes v1.36.8</strong> (2026-12-18). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by <a href="#automated-talos-and-kubernetes-upgrades-tuppr">tuppr</a> from a merged pull request (see “Routine upgrades” below); the <code>talosctl</code> and <code>kubectl</code> steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.</p>
+<p>The six nodes run <strong>Talos v1.14.9</strong> and <strong>Kubernetes v1.36.8</strong> (2027-01-02). They started on Talos v1.10.0 and Kubernetes v1.33.0 on 2026-12-17: Talos 1.10 had been out of community support since September 2025 and Kubernetes 1.33 reached end of life on 2026-06-28. This guide is the route they took and the break-glass route for later ones. From here on, routine upgrades are rolled by <a href="#automated-talos-and-kubernetes-upgrades-tuppr">tuppr</a> from a merged pull request (see “Routine upgrades” below); the <code>talosctl</code> and <code>kubectl</code> steps in this guide are what to run when tuppr cannot (API server down, controller broken) or when stepping through several minors by hand. Tofu never touches the running OS.</p>
 <p>It is a sequence of hops, not one command. Talos only tests upgrades between adjacent minor releases, always from the latest patch of the current minor, and a Talos OS upgrade never upgrades Kubernetes; that is a separate step (<code>talosctl upgrade-k8s</code>).</p>
 <h2 id="read-this-first"><a class="header" href="#read-this-first">Read this first</a></h2>
 <ul>
@@ -2734,7 +2734,7 @@ kubectl get pods -n actual -n paperless -n vaultwarden -n inventory -n changedet
 <h2 id="formerly-kubernetes-cluster"><a class="header" href="#formerly-kubernetes-cluster">Formerly: Kubernetes cluster</a></h2>
 <ul>
 <li>
-<p>Talos Linux (v1.14.8, Kubernetes v1.36.8 as of 2026-12-18; upgrade procedure in <code>docs/src/guides/upgrade-talos-and-kubernetes.md</code>), provisioned as Proxmox VMs via the <code>siderolabs/talos</code> and <code>bpg/proxmox</code> Tofu providers.</p>
+<p>Talos Linux (v1.14.9, Kubernetes v1.36.8 as of 2027-01-02; upgrade procedure in <code>docs/src/guides/upgrade-talos-and-kubernetes.md</code>), provisioned as Proxmox VMs via the <code>siderolabs/talos</code> and <code>bpg/proxmox</code> Tofu providers.</p>
 </li>
 <li>
 <p>6 nodes: <code>k8s-ctrl-00/01/02</code> (control plane) + <code>k8s-node-00/01/02</code> (worker), one of each role per Proxmox node. See <code>tofu/live/prod/env.hcl</code>. The retired dev cluster’s nodes carried a <code>-dev-</code> segment (<code>k8s-dev-*</code>) so the two environments’ hostnames never collided.</p>

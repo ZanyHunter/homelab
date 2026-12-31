@@ -52,7 +52,7 @@ locals {
     kube_prometheus_stack = "96.2.1"
     loki                  = "22.1.1"
     alloy                 = "1.17.0"
-    external_secrets      = "2.15.0"
+    external_secrets      = "3.0.0"
   }
 
   velero_plugin_for_aws_version = "1.14.5"

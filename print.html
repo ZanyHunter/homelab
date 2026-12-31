@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-36b229b3.js";
+            window.path_to_searchindex_js = "searchindex-247bc69b.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-de55fe05.js"></script>
@@ -2046,7 +2046,7 @@ velero schedule get
 </ul>
 <h2 id="re-rendering-the-chart"><a class="header" href="#re-rendering-the-chart">Re-rendering the chart</a></h2>
 <p>The chart is a pinned <code>helm template</code> render committed as static YAML (<code>apps/tuppr/base/tuppr.yaml</code>, CRDs in <code>crds.yaml</code>), the same choice as <a href="#the-chart-rendered-once-committed-as-static-yaml">Immich</a>. To move to a new chart version, from <code>apps/tuppr/base/</code>:</p>
-<pre><code class="language-bash">V=0.5.17   # chart version; appVersion is the controller image tag
+<pre><code class="language-bash">V=0.5.18   # chart version; appVersion is the controller image tag
 helm show crds oci://ghcr.io/home-operations/charts/tuppr --version $V | sed '/^Pulled: /d;/^Digest: /d' &gt; crds.yaml
 { sed -n '1,5p' tuppr.yaml
   helm template tuppr oci://ghcr.io/home-operations/charts/tuppr --version $V --namespace tuppr -f chart-values.yaml | sed '/^Pulled: /d;/^Digest: /d'

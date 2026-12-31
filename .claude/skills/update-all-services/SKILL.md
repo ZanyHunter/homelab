@@ -89,3 +89,6 @@ Each wave: branch `chore/update-<date>-<wave>` off `main`; edit; `kubectl kustom
 - Research agents must not search `tofu/state/` (plaintext secrets land in the transcript): say so in every brief.
 - PR branch names recur across runs and merged branches stay on the remote: include the run date, or `gh pr create` opens a PR from stale content.
 - Check the Wikipedia updater's schedule before merging a kiwix bump: a run in progress writes with the old tools.
+- A burst of Ceph writes can stall the control planes: Immich 4 downloading and preparing its ML models (about 10 GB on the cache volume) pushed etcd WAL fsync to 10-15 s and the API refused connections for about 2 minutes, twice; controllers restarted and recovered. Trigger model loads deliberately (one request per model, `manifest.json` under `v2/*/cpu` marks it done) when no apply or node roll is running, and confirm the cause with `talosctl logs etcd` (`slow fdatasync`).
+- A `core-addons` plan prints Argo CD's Keycloak client secret inside `helm_release.argocd` metadata. Write plans and applies to a mode-600 file and show only resource headers and `version`/`image` lines.
+- Before the first plan, check `mountpoint tofu/state`. If it is not mounted, compare each unit's `helm_release` versions in state with `helm list -A` and stop on any difference.

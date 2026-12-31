@@ -47,7 +47,7 @@ locals {
     csi_driver_nfs        = "4.13.6"
     ceph_csi_rbd          = "3.18.2"
     velero                = "12.2.6"
-    keycloak              = "7.4.0"
+    keycloak              = "7.4.1"
     oauth2_proxy          = "10.7.4"
     kube_prometheus_stack = "96.2.1"
     loki                  = "22.1.1"
@@ -59,7 +59,7 @@ locals {
   velero_version                = "1.18.5"
   postgres_version              = "16"
   whoami_version                = "1.12.0"
-  keycloak_version              = "26.8.3"
+  keycloak_version              = "26.8.4"
 
   backup = {
     schedule           = "0 3 * * *"

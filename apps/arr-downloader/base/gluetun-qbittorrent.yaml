@@ -79,7 +79,7 @@ spec:
           # container start until this container's startupProbe (below)
           # first succeeds.
           restartPolicy: Always
-          image: ghcr.io/qdm12/gluetun:v3.41.3
+          image: ghcr.io/qdm12/gluetun:v3.41.4
           securityContext:
             capabilities:
               add: ["NET_ADMIN"]
@@ -193,7 +193,7 @@ spec:
           # level. Pinned to hotio's release-<version> tags; hotio re-pushes
           # them when its base layers are rebuilt, so the app version is
           # exact but the digest is not.
-          image: ghcr.io/hotio/qbittorrent:release-5.3.1
+          image: ghcr.io/hotio/qbittorrent:release-5.3.2
           env:
             - name: PUID
               value: "1000"

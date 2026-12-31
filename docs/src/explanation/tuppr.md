@@ -53,7 +53,7 @@ PR bumps a version
 The chart is a pinned `helm template` render committed as static YAML (`apps/tuppr/base/tuppr.yaml`, CRDs in `crds.yaml`), the same choice as [Immich](./immich.md#the-chart-rendered-once-committed-as-static-yaml). To move to a new chart version, from `apps/tuppr/base/`:
 
 ```bash
-V=0.5.17   # chart version; appVersion is the controller image tag
+V=0.5.18   # chart version; appVersion is the controller image tag
 helm show crds oci://ghcr.io/home-operations/charts/tuppr --version $V | sed '/^Pulled: /d;/^Digest: /d' > crds.yaml
 { sed -n '1,5p' tuppr.yaml
   helm template tuppr oci://ghcr.io/home-operations/charts/tuppr --version $V --namespace tuppr -f chart-values.yaml | sed '/^Pulled: /d;/^Digest: /d'

@@ -35,7 +35,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-34f1b69b.js";
+            window.path_to_searchindex_js = "../searchindex-8ced2911.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-de55fe05.js"></script>
@@ -213,7 +213,7 @@
 <tr><td>B</td><td>1.10.9 -&gt; <strong>1.11.6</strong></td><td>1.33 -&gt; <strong>1.34.13</strong></td><td><strong>Done 2026-12-18.</strong> etcd 3.5 -&gt; 3.6 (an etcd downgrade API exists from here); image references must carry a tag.</td></tr>
 <tr><td>C</td><td>1.11.6 -&gt; <strong>1.12.12</strong></td><td>1.34 -&gt; <strong>1.35.12</strong></td><td><strong>Done 2026-12-18.</strong> stricter default sysctls (check <code>talosctl get kernelparamstatus</code>), tighter API-server ciphers, persistent logs in <code>/var/log</code>.</td></tr>
 <tr><td>D</td><td>1.12.12 -&gt; <strong>1.13.13</strong></td><td>1.35 -&gt; <strong>1.36.8</strong></td><td><strong>Done 2026-12-18.</strong> manifests applied server-side with pruning; client-side drain in <code>upgrade</code>; TLS 1.3 minimum for the Talos API.</td></tr>
-<tr><td>E</td><td>1.13.13 -&gt; <strong>1.14.8</strong></td><td>1.36 stays; <strong>1.37.4</strong> waits for cert-manager 1.22 (see prerequisites)</td><td><strong>Talos done 2026-12-18.</strong> <code>ghcr.io/siderolabs/installer</code> is no longer published (use the Image Factory); etcd 3.7; etcd metrics/health move to port <strong>2383</strong>; kube-proxy configured from a file; Flannel uses nftables; NTS time sync.</td></tr>
+<tr><td>E</td><td>1.13.13 -&gt; <strong>1.14.8</strong></td><td>1.36 stays; <strong>1.37.4</strong> waits for the add-ons (see prerequisites)</td><td><strong>Talos done 2026-12-18.</strong> <code>ghcr.io/siderolabs/installer</code> is no longer published (use the Image Factory); etcd 3.7; etcd metrics/health move to port <strong>2383</strong>; kube-proxy configured from a file; Flannel uses nftables; NTS time sync.</td></tr>
 </tbody>
 </table>
 </div>
@@ -229,7 +229,7 @@
 <tr><td>1.34</td><td>cert-manager &gt;= 1.20 (1.15 is already outside its tested range on 1.33)</td></tr>
 <tr><td>1.35</td><td>nothing further; the last version ingress-nginx 1.15 was tested on</td></tr>
 <tr><td>1.36</td><td>Argo CD 3.x applied (3.6 supports 1.34-1.37); cert-manager 1.21.x supports up to 1.36; accept that ingress-nginx will never be tested above 1.35 (it uses only stable APIs)</td></tr>
-<tr><td>1.37</td><td>cert-manager 1.22 (1.21 stops at 1.36); everything above. cert-manager 1.22.0 came out on 2026-12-17, so it clears the 72-hour soak on 2026-12-20. Apply <code>core-addons</code> with it, then run <code>upgrade-k8s --to 1.37.4</code></td></tr>
+<tr><td>1.37</td><td>cert-manager 1.22 (1.21 stops at 1.36), applied through <code>core-addons</code>; and a ceph-csi RBD driver that supports 1.37. <strong>Currently blocked:</strong> ceph-csi 3.18.2 supports Kubernetes 1.34-1.36, and 3.19 removes the Helm chart, so reaching 1.37 means moving to the Ceph-CSI operator first</td></tr>
 </tbody>
 </table>
 </div>

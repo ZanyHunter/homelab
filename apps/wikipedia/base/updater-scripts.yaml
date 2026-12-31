@@ -90,7 +90,7 @@ data:
       mv -f "$DATA/library.xml.new" "$DATA/library.xml"
       echo "OK: library.xml rebuilt with $(printf '%s\n' "$zims" | wc -l) ZIM file(s)"
     elif [ ! -f "$DATA/library.xml" ]; then
-      printf '<?xml version="1.0" encoding="UTF-8" ?>\n<library version="20110515"></library>\n' > "$DATA/library.xml"
+      printf '<?xml version="1.0" encoding="UTF-8" ?>\n<feed xmlns="http://www.w3.org/2005/Atom"></feed>\n' > "$DATA/library.xml"
       echo "WARN: no ZIM files present yet, wrote an empty library.xml" >&2
     fi
 

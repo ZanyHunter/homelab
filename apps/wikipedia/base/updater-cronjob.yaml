@@ -86,7 +86,7 @@ spec:
                   memory: 512Mi
             - &reindex
               name: reindex-wikiquote
-              image: ghcr.io/kiwix/kiwix-tools:3.8.2
+              image: ghcr.io/kiwix/kiwix-tools:4.0.0
               command: ["sh", "/scripts/reindex.sh"]
               securityContext:
                 allowPrivilegeEscalation: false

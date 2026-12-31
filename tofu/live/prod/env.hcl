@@ -41,7 +41,7 @@ locals {
   chart_versions = {
     metallb               = "0.16.2"
     ingress_nginx         = "4.15.1"
-    cert_manager          = "1.21.3"
+    cert_manager          = "1.22.0"
     argocd                = "10.20.12"
     argocd_apps           = "2.0.10"
     csi_driver_nfs        = "4.13.6"

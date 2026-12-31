@@ -33,7 +33,7 @@ After the roll: `kubectl get talosupgrade,kubernetesupgrade`, `talosctl health`,
 | B | 1.10.9 -> **1.11.6** | 1.33 -> **1.34.13** | **Done 2026-12-18.** etcd 3.5 -> 3.6 (an etcd downgrade API exists from here); image references must carry a tag. |
 | C | 1.11.6 -> **1.12.12** | 1.34 -> **1.35.12** | **Done 2026-12-18.** stricter default sysctls (check `talosctl get kernelparamstatus`), tighter API-server ciphers, persistent logs in `/var/log`. |
 | D | 1.12.12 -> **1.13.13** | 1.35 -> **1.36.8** | **Done 2026-12-18.** manifests applied server-side with pruning; client-side drain in `upgrade`; TLS 1.3 minimum for the Talos API. |
-| E | 1.13.13 -> **1.14.8** | 1.36 stays; **1.37.4** waits for cert-manager 1.22 (see prerequisites) | **Talos done 2026-12-18.** `ghcr.io/siderolabs/installer` is no longer published (use the Image Factory); etcd 3.7; etcd metrics/health move to port **2383**; kube-proxy configured from a file; Flannel uses nftables; NTS time sync. |
+| E | 1.13.13 -> **1.14.8** | 1.36 stays; **1.37.4** waits for the add-ons (see prerequisites) | **Talos done 2026-12-18.** `ghcr.io/siderolabs/installer` is no longer published (use the Image Factory); etcd 3.7; etcd metrics/health move to port **2383**; kube-proxy configured from a file; Flannel uses nftables; NTS time sync. |
 
 Totals: 5 hops x 6 nodes = 30 reboots. Each hop is complete only when all six nodes are on it and healthy. Soaking a hop overnight before the next is the careful option; on 2026-12-18 hops B to E ran back to back in about two hours with the checks below after every node and every `upgrade-k8s`, and nothing needed a rollback. Talos 1.14 leaves community support when 1.15.0 ships (the docs say 2026-12-23), so expect one more hop in January; nothing here prepares for 1.15 beyond getting to 1.14.
 
@@ -46,7 +46,7 @@ Do not skip minors. Do not take Kubernetes 1.38 (not supported by Talos 1.14, on
 | 1.34 | cert-manager >= 1.20 (1.15 is already outside its tested range on 1.33) |
 | 1.35 | nothing further; the last version ingress-nginx 1.15 was tested on |
 | 1.36 | Argo CD 3.x applied (3.6 supports 1.34-1.37); cert-manager 1.21.x supports up to 1.36; accept that ingress-nginx will never be tested above 1.35 (it uses only stable APIs) |
-| 1.37 | cert-manager 1.22 (1.21 stops at 1.36); everything above. cert-manager 1.22.0 came out on 2026-12-17, so it clears the 72-hour soak on 2026-12-20. Apply `core-addons` with it, then run `upgrade-k8s --to 1.37.4` |
+| 1.37 | cert-manager 1.22 (1.21 stops at 1.36), applied through `core-addons`; and a ceph-csi RBD driver that supports 1.37. **Currently blocked:** ceph-csi 3.18.2 supports Kubernetes 1.34-1.36, and 3.19 removes the Helm chart, so reaching 1.37 means moving to the Ceph-CSI operator first |
 
 Apply the add-on PRs (`core-addons` stages) before the Kubernetes steps that need them, and stop at 1.35 if any of them is not in yet. Also bump the `kubectl` pin in `mise.toml` as Kubernetes advances (kubectl must stay within one minor of the API server; the pin is 1.36.8).
 

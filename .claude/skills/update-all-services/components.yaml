@@ -47,7 +47,7 @@ components:
   - {id: immich-ml,         track: gitops, pin: {image: ghcr.io/immich-app/immich-machine-learning}, upstream: {github: immich-app/immich}}
   - {id: vchord-postgres,   track: gitops, pin: {image: ghcr.io/tensorchord/vchord-postgres}, upstream: {github: tensorchord/VectorChord}, note: "tag is pg<major>-v<vchord>; never change the pg major."}
   - {id: valkey-immich,     track: gitops, pin: {image: docker.io/valkey/valkey}, upstream: {github: valkey-io/valkey}, note: "pinned by sha256 digest as well as tag; refresh both."}
-  - {id: valkey-paperless,  track: gitops, pin: {image: valkey/valkey}, upstream: {github: valkey-io/valkey}, floating: true, note: "floating major tag (8-alpine); do not cross majors without reading the Valkey notes."}
+  - {id: valkey-paperless,  track: gitops, pin: {image: valkey/valkey}, upstream: {github: valkey-io/valkey}, note: "on the 8.1 line; do not cross majors without reading the Valkey notes."}
   - {id: homebox,           track: gitops, pin: {image: ghcr.io/sysadminsmedia/homebox}, upstream: {github: sysadminsmedia/homebox}, note: "keep the -rootless suffix."}
   - {id: lubelogger,        track: gitops, pin: {image: ghcr.io/hargata/lubelogger}, upstream: {github: hargata/lubelog}}
   - {id: synapse,           track: gitops, pin: {image: matrixdotorg/synapse}, upstream: {github: element-hq/synapse}}
@@ -63,7 +63,13 @@ components:
   - {id: kiwix-serve,       track: gitops, pin: {image: ghcr.io/kiwix/kiwix-serve}, upstream: {github: kiwix/kiwix-tools}}
   - {id: kiwix-tools,       track: gitops, pin: {image: ghcr.io/kiwix/kiwix-tools}, upstream: {github: kiwix/kiwix-tools}}
   - {id: curl,              track: gitops, pin: {image: curlimages/curl}, upstream: {github: curl/curl}, strip: "^curl-", note: "upstream tags look like curl-8_24_0; image tags are 8.24.0."}
-  - {id: postgres-16,       track: gitops, floating: true, pin: {image: postgres}, upstream: {none: "stay on the 16 major; floating minor, picked up by a pod restart"}, note: "Major bumps need dump/restore and are OUT OF SCOPE for a routine update."}
+  - {id: postgres-16,       track: gitops, pin: {image: postgres}, upstream: {none: "stay on the 16 major; pick the newest 16.x-alpine tag by hand"}, note: "Major bumps need dump/restore and are OUT OF SCOPE for a routine update."}
+
+  - id: kube-network-policies
+    track: gitops
+    pin: {image: registry.k8s.io/networking/kube-network-policies}
+    upstream: {github: kubernetes-sigs/kube-network-policies}
+    note: "pinned by tag and sha256 digest in apps/kube-system/base (refresh both); re-diff upstream install.yaml at the tag and keep the loopback metrics bind; plain tag, not the -npa-* variants. Staged only: no overlays/prod on purpose (adding it turns enforcement on cluster-wide); never add it in a sweep."
 
   # ---- Tofu-managed (track: tofu; the user applies these on prod) ------------------
   - {id: argo-cd,           track: tofu, pin: {hcl: argocd}, upstream: {helm: {repo: "https://argoproj.github.io/argo-helm", chart: argo-cd}}, note: "control plane of GitOps; HIGH risk, do it last. ksops installs its own kustomize over Argo's, so Argo's bundled kustomize does not matter. Pin application.resourceTrackingMethod=label and applicationsetcontroller.policy=sync across the 2.x->3.x jump; chart 10 turns chart NetworkPolicies on. Rehearse on minikube (see Lessons)."}
@@ -72,7 +78,7 @@ components:
   - {id: ingress-nginx,     track: tofu, pin: {hcl: ingress_nginx}, upstream: {helm: {repo: "https://kubernetes.github.io/ingress-nginx", chart: ingress-nginx}}, note: "Upstream project retired March 2026; 4.15.1/1.15.1 is the last release (CVE-2026-116472 will never be fixed). Anything older is inside twelve published CVEs. Plan Gateway API as a separate project."}
   - {id: cert-manager,      track: tofu, pin: {hcl: cert_manager}, upstream: {helm: {repo: "https://charts.jetstack.io", chart: cert-manager}}}
   - {id: csi-driver-nfs,    track: tofu, pin: {hcl: csi_driver_nfs}, upstream: {helm: {repo: "https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts", chart: csi-driver-nfs}}}
-  - {id: ceph-csi-rbd,      track: tofu, pin: {hcl: ceph_csi_rbd}, upstream: {helm: {repo: "https://ceph.github.io/csi-charts", chart: ceph-csi-rbd}}, note: "Helm chart deprecated in 3.18 and removed in 3.19. cephcsi 3.18+ images are Rocky Linux 10 and need an x86-64-v3 CPU. The k8s VMs were x86-64-v2-AES until 2026-12-18 (3.18.2 crash-looped and failed a core-addons apply); they are x86-64-v3 now. 3.18.x is the last line this chart can follow; plan the move to the Ceph-CSI operator."}
+  - {id: ceph-csi-rbd,      track: tofu, pin: {hcl: ceph_csi_rbd}, upstream: {helm: {repo: "https://ceph.github.io/csi-charts", chart: ceph-csi-rbd}}, note: "Each release tests a three-minor Kubernetes window (3.18.2: 1.34-1.36, README table), which caps Kubernetes at 1.36 until the operator migration. Helm chart deprecated in 3.18 and removed in 3.19. cephcsi 3.18+ images are Rocky Linux 10 and need an x86-64-v3 CPU. The k8s VMs were x86-64-v2-AES until 2026-12-18 (3.18.2 crash-looped and failed a core-addons apply); they are x86-64-v3 now. 3.18.x is the last line this chart can follow; plan the move to the Ceph-CSI operator."}
   - {id: external-secrets,  track: tofu, pin: {hcl: external_secrets}, upstream: {helm: {repo: "https://charts.external-secrets.io", chart: external-secrets}}, note: "CRDs are applied outside Helm (null_resource.external_secrets_crds); never flip installCRDs on a live release."}
   - {id: minio,             track: tofu, pin: {hcl: minio}, upstream: {none: "MinIO is being retired (#108); chart is frozen, images are unpullable. Do not bump."}}
   - {id: velero,            track: tofu, pin: {hcl: velero}, upstream: {helm: {repo: "https://velero-io.github.io/helm-chart/", chart: velero}}, note: "the chart moved from vmware-tanzu/helm-charts (notice-only since 12.2.6) to velero-io/helm-chart in Dec 2026; the chart's default image trails patch releases; env.hcl velero_version overrides image.tag and mise.toml velero must equal velero_version."}

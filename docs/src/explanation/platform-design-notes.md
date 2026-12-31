@@ -22,7 +22,7 @@ The Tofu config is still meant to be **reusable across multiple cluster environm
 
 ## Formerly: Kubernetes cluster
 
-- Talos Linux (v1.14.8, Kubernetes v1.36.8 as of 2026-12-18; upgrade procedure in `docs/src/guides/upgrade-talos-and-kubernetes.md`), provisioned as Proxmox VMs via the `siderolabs/talos` and `bpg/proxmox` Tofu providers.
+- Talos Linux (v1.14.9, Kubernetes v1.36.8 as of 2027-01-02; upgrade procedure in `docs/src/guides/upgrade-talos-and-kubernetes.md`), provisioned as Proxmox VMs via the `siderolabs/talos` and `bpg/proxmox` Tofu providers.
 
 - 6 nodes: `k8s-ctrl-00/01/02` (control plane) + `k8s-node-00/01/02` (worker), one of each role per Proxmox node. See `tofu/live/prod/env.hcl`. The retired dev cluster's nodes carried a `-dev-` segment (`k8s-dev-*`) so the two environments' hostnames never collided.
 

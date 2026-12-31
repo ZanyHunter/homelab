@@ -1,7 +1,7 @@
 # Pinned `helm template` render of oci://ghcr.io/immich-app/immich-charts/immich
-# @ 0.13.4 (chart's own appVersion v3.2.0, image.tag overridden below to the
+# @ 0.14.0 (chart's own appVersion v4.0.0, image.tag overridden below to the
 # actual latest app release — immich-charts doesn't track every Immich
-# release, same gap already documented in the v3.0.0 -> v3.1.0 bump below)
+# release)
 # — committed as static output rather than rendered at sync time (Kustomize's
 # helmCharts inflator has a real, currently-unresolved bug pulling OCI
 # charts: kubernetes-sigs/kustomize#4381, argoproj/argo-cd#21257). Same
@@ -21,29 +21,6 @@
 # (independent of immich-config.enc.yaml's passwordLogin.enabled) — see
 # docs/src/explanation/immich.md's "Local login is disabled"
 # section for the two real Keycloak role-mapper gotchas this required.
-# Bumped v3.0.0 -> v3.1.0: the release that ships re-evaluating the OIDC
-# role claim on every login and supporting array claim values, rather than
-# only at account creation with string-only values — the exact gap that
-# forced the client-role/single-string workaround documented in
-# 15-immich.md. Still left as-is rather than simplified back to a realm
-# role: no reason to reintroduce noisy default realm roles into the claim
-# just because a newer server version happens to tolerate them now.
-#
-# Bumped v3.1.0 -> v3.3.1 (chart 0.13.1 -> 0.13.4): a routine version-catchup
-# upgrade after the dev cluster sat powered off for a while, not tied to any
-# specific fix this repo needed. Checked the v3.2.0/v3.3.0/v3.3.1 release
-# notes for breaking changes first (none found) and diffed both chart
-# versions' templates/values.schema.json before re-rendering — the only
-# template change (#411/#412 upstream) is an `unset $ctx.Values.immich
-# "configuration"` guard that doesn't affect this deployment, since it only
-# matters for the chart's own inline `immich.configuration` value, not the
-# `existingConfiguration`/`configurationKind: Secret` path this repo uses.
-#
-# The values block below was itself out of date before this upgrade — it
-# never got updated for issue #85's machine-learning `/cache` PVC (the
-# `Recreate` strategy override, `fsGroupChangePolicy`, and the bumped
-# resources it required), so a prior re-render would have silently dropped
-# those. Corrected here to match what's actually committed below.
 #
 # To upgrade: `helm pull oci://ghcr.io/immich-app/immich-charts/immich
 # --version <new> --untar`, re-render with the values below (see
@@ -66,7 +43,7 @@
 #     containers:
 #       main:
 #         image:
-#           tag: v3.4.3
+#           tag: v4.0.1
 #         env:
 #           DB_HOSTNAME: immich-postgres
 #           DB_USERNAME: immich
@@ -96,13 +73,22 @@
 #       containers:
 #         main:
 #           image:
-#             tag: 9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee
+#             tag: 9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
 # server:
 #   enabled: true
 #   controllers:
 #     main:
+#       # A rolling update would keep the previous release serving and taking
+#       # jobs while the new one migrates the database.
+#       strategy: Recreate
 #       containers:
 #         main:
+#           probes:
+#             startup:
+#               spec:
+#                 # 1h: the API answers no ping until migrations and vector
+#                 # reindexing have finished.
+#                 failureThreshold: 360
 #           env:
 #             IMMICH_ALLOW_SETUP: "false"
 #           resources:
@@ -167,8 +153,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: machine-learning
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 ---
 # Source: immich/templates/server.yaml
@@ -180,8 +166,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: server
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 ---
 # Source: immich/templates/valkey.yaml
@@ -193,8 +179,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: valkey
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 ---
 # Source: immich/templates/machine-learning.yaml
@@ -207,8 +193,8 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: machine-learning
     app.kubernetes.io/service: immich-machine-learning
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   type: ClusterIP
@@ -241,8 +227,8 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: server
     app.kubernetes.io/service: immich-server
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   type: ClusterIP
@@ -268,8 +254,8 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: valkey
     app.kubernetes.io/service: immich-valkey
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   type: ClusterIP
@@ -302,8 +288,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: machine-learning
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   revisionHistoryLimit: 3
@@ -318,8 +304,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/controller: main
-      app.kubernetes.io/name: machine-learning
       app.kubernetes.io/instance: immich
+      app.kubernetes.io/name: machine-learning
   template:
     metadata:
       labels:
@@ -360,7 +346,7 @@ spec:
             value: immich
           - name: HF_XET_CACHE
             value: /cache/huggingface-xet
-          - name: IMMICH_MACHINE_LEARNING_URL
+          - name: IMMICH_CONFIG_MACHINE_LEARNING_URLS
             value: http://immich-machine-learning:3003
           - name: MPLCONFIGDIR
             value: /cache/matplotlib-config
@@ -368,7 +354,7 @@ spec:
             value: immich-valkey
           - name: TRANSFORMERS_CACHE
             value: /cache
-          image: ghcr.io/immich-app/immich-machine-learning:v3.4.3
+          image: ghcr.io/immich-app/immich-machine-learning:v4.0.1
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
@@ -438,19 +424,19 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: server
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   revisionHistoryLimit: 3
   replicas: 1
   strategy:
-    type: RollingUpdate
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/controller: main
-      app.kubernetes.io/name: server
       app.kubernetes.io/instance: immich
+      app.kubernetes.io/name: server
   template:
     metadata:
       labels:
@@ -495,11 +481,11 @@ spec:
             value: "false"
           - name: IMMICH_CONFIG_FILE
             value: /config/immich-config.yaml
-          - name: IMMICH_MACHINE_LEARNING_URL
+          - name: IMMICH_CONFIG_MACHINE_LEARNING_URLS
             value: http://immich-machine-learning:3003
           - name: REDIS_HOSTNAME
             value: immich-valkey
-          image: ghcr.io/immich-app/immich-server:v3.4.3
+          image: ghcr.io/immich-app/immich-server:v4.0.1
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
@@ -535,7 +521,7 @@ spec:
               - ALL
             runAsNonRoot: true
           startupProbe:
-            failureThreshold: 30
+            failureThreshold: 360
             httpGet:
               path: /api/server/ping
               port: http
@@ -543,11 +529,15 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 1
           volumeMounts:
+          - mountPath: /cache
+            name: cache
           - mountPath: /config
             name: config
           - mountPath: /data
             name: data
       volumes:
+        - emptyDir: {}
+          name: cache
         - name: config
           secret:
             secretName: immich-config
@@ -565,8 +555,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: valkey
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   namespace: immich
 spec:
   revisionHistoryLimit: 3
@@ -576,8 +566,8 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/controller: main
-      app.kubernetes.io/name: valkey
       app.kubernetes.io/instance: immich
+      app.kubernetes.io/name: valkey
   template:
     metadata:
       labels:
@@ -590,6 +580,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
         runAsNonRoot: true
         runAsUser: 1000
         seccompProfile:
@@ -611,11 +602,11 @@ spec:
                 name: immich-db-credentials
           - name: DB_USERNAME
             value: immich
-          - name: IMMICH_MACHINE_LEARNING_URL
+          - name: IMMICH_CONFIG_MACHINE_LEARNING_URLS
             value: http://immich-machine-learning:3003
           - name: REDIS_HOSTNAME
             value: immich-valkey
-          image: docker.io/valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee
+          image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
           imagePullPolicy: IfNotPresent
           livenessProbe:
             exec:
@@ -674,8 +665,8 @@ metadata:
     app.kubernetes.io/instance: immich
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/name: server
-    app.kubernetes.io/version: v3.2.0
-    helm.sh/chart: immich-0.13.4
+    app.kubernetes.io/version: v4.0.0
+    helm.sh/chart: immich-0.14.0
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.ingress.kubernetes.io/proxy-body-size: "0"

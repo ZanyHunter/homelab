@@ -43,7 +43,7 @@ spec:
       # the CronJob has run even once).
       initContainers:
         - name: reindex
-          image: ghcr.io/kiwix/kiwix-tools:3.8.2
+          image: ghcr.io/kiwix/kiwix-tools:4.0.0
           command: ["sh", "/scripts/reindex.sh"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -66,7 +66,7 @@ spec:
               memory: 256Mi
       containers:
         - name: kiwix-serve
-          image: ghcr.io/kiwix/kiwix-serve:3.8.2
+          image: ghcr.io/kiwix/kiwix-serve:4.0.0
           # No --port here: the image's own start.sh wrapper always
           # prepends --port=$PORT (default 8080) itself -- passing it again
           # here produced a literal duplicate --port=8080 --port=8080 CLI
